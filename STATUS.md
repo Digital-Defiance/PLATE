@@ -1,8 +1,506 @@
 # STATUS (update this at the end of every work session)
 
-Last updated: 2026-11-03 (expandable layer/object tree) · Version 0.1.0 · Tests: 841 passed, 7 expected feature gaps.
+## Remove background knocks out holes too — 2026-12-20
+
+`remove_background` now also makes background-coloured holes inside the artwork
+transparent (new `src/plate/stages/knockout.py`, called right after segmentation;
+`pipeline.py` skips the old "largest root is background" drop once the matte is
+gone, so a navy panel is not dropped as background). Rules: the matte must be one
+region on ≥60% of the border, filling ≥60% of the canvas, with ≥95% of its pixels
+within color_merge of its colour (a gradient orb inside the background region keeps
+the old behaviour). A background-coloured region is knocked out only if nothing
+else is drawn inside it and the wall of art between it and known background is
+≤1.5× its own width, working inwards. Lantern JPEG: counters, hook-ring eye and
+letter specks go transparent, white ballot stays (all 7 transparency probes, ballot
+opaque white, red flame kept). Kept: badge cream stripe (encloses the disc), dial
+white dots and storefront cream lettering (deep inside thicker art), instrument
+panel. Line art on a dark matte (Research Force) now gets transparent page
+interiors and counters. With remove_background on, 60 samples: only Research
+Force, event poster and glow logo change beyond the palette/Bézier fixes.
+
+Earlier Lantern artefact fixes (white specks, R foot, circle endpoint, rays/stars)
+were one-off scripts in `out/lantern-voting/` editing that SVG, not engine changes.
+The native JPEG path no longer needs them for specks: knockout leaves no
+background-coloured fragments to trace.
+
+Tests: `tests/test_knockout.py` (holes, white card, wide-disc dot, badge stripe,
+real gradient orb) and a native Lantern JPEG pipeline test in
+`test_lantern_voting_benchmark.py`. Full suite (Linux cloud): 850 passed, 7 xfailed,
+3 failed + 10 errors, all environmental and identical to the baseline (vtracer
+API/ssim, root-writable output, missing .github). Run the suite on the Mac.
+Wheel in `web/dist` rebuilt; settings tooltip updated.
+
+## JPEG colour recovery, hairline fix, preview background — 2026-12-20
+
+Engine: the original Lantern JPEG lost the red flame, red trim and light glass under
+every preset and colour count. Cause: `_build_palette` admits only colours whose
+exact RGB value repeats in 0.04% of flat pixels; a big white background inflates
+that bar and JPEG noise spreads a small solid colour over hundreds of values (red:
+1,861 flat px over 294 values, best count 56 vs 366 needed), so only white, gold and
+navy survived. New `_recover_scattered` (segment.py) adds compact clusters of the
+flat pixels the palette leaves unexplained (>2×color_merge away, with one admitted
+colour's mass, ≥70% within color_merge of the centre so ramps are left alone),
+within max_colors. Lantern JPEG palette now white, gold, navy, glass #f8e0a2, red
+#d63e3e. Also fixed a pre-existing Bézier blow-up (bezier.py `_generate`): handles
+longer than the fitted polyline (few nearly collinear points) drew hairline loops
+far outside shapes (a red line across the Lantern); they now fall back to the chord
+heuristic.
+
+Measured (default config, 60 samples, old vs new): 39 byte-identical; 21 changed.
+Mean render error: Lantern JPEG 3.17→2.54, gemini pencil JPEG 5.72→1.88 (cyan/orange
+restored), real_jpeg_artifacts 40.9→10.5 (colours were wrong), real_textured_bg
+14.6→7.6 (badge appeared), real_tall_poster 5.84→5.64, real_mixed_mess 5.11→4.81;
+the rest within ±0.001 except mosaic_130 26.85→27.73 (k-means path, not touched;
+its known run-to-run k-means variation). Lantern JPEG with "Logo with small text
+(2×)": red support 0→0.98, glass 0.30→0.92, stars 0.998.
+
+Tests: new `test_noisy_small_solid_colour_beside_a_large_background_is_kept` and
+`tests/test_bezier_handles.py` fail on the old engine and pass on the new. Full
+suite in the Linux cloud: before 4 failed/839 passed/7 xfailed/10 errors, after the
+same (environment-only: vtracer API/ssim in bakeoff and real_corpus, root-writable
+output test, missing .github for deploy tests; the mosaic default-budget test is
+order-dependent and passes alone, before and after). **Run the suite on the Mac.**
+`web/dist/plate_svg-0.1.0-py3-none-any.whl` was rebuilt from the changed source
+(only segment.py and bezier.py differ) so the local site uses the fix.
+
+Website: Preview background swatches above the previews (checkerboard, white, grey,
+black, any colour; `src/backdrop.ts`), view only. `smoke:text` checks it.
+
+## Download PNG — 2026-12-20
+
+A **Download PNG** button with a size choice (1×, 2× default, 4×; capped at 8192 px a
+side) sits beside Download SVG (`src/png-export.ts`, wired in `main.ts`). It draws
+the current SVG, live text included, into a PNG in the browser and keeps a
+transparent background. An SVG drawn as an image can't use web fonts the page
+loaded, so the copy that is drawn gets the fonts inlined: Google Fonts are
+fetched as woff2 for just the character subsets the text uses
+(`inlineGoogleFace` in `google-fonts.ts`), uploaded fonts come from the editor
+(`TextEditor.fontSources()`), and installed fonts are used as they are. The
+downloaded SVG is unchanged. `smoke:lines` now also downloads a 2× PNG after
+keeping both Lantern lines (2048 × 2048, checked by eye: LANTERN in Vollkorn SC
+on its arc, VOTING LIBRARY in Gothic A1). Typecheck, 280 web tests, the FontID
+unit tests and `smoke:text`, `smoke:curve`, `smoke:lines` pass.
+
+## Found lines, keep-and-next, letters-only reading — 2026-12-20
+
+PLATE now finds lines of lettering by itself after conversion: the source is split
+into its main colours (k-means), letter-sized pieces in each colour are chained to
+neighbours of similar size, chains are kept if their pieces lie along a line or a
+circle (sampled fits that drop strays), word chains on one straight line are
+joined, and each proposal is confirmed by reading it with local OCR (one worker).
+Found lines appear as dashed boxes with their words in Source; click one to start.
+Kept lines turn green; clicking one edits that run.
+
+Straight lines now get the same letters-only treatment as arcs (`detectStraight`):
+art caught in a loose box (the lantern's base, ring pieces) is no longer read,
+fitted, identified or selected for replacement. This fixes a loose box around
+`VOTING LIBRARY` reading "oe" and FontID returning display fonts for it.
+Identification gets the letters in their own colours on a plain background
+(`lineLetterImage`, `unrollArcImage`), and `fontid-prep.ts` is an exact port of
+`font_id`'s `query_windows` (Otsu as OpenCV computes it, percentile trim,
+edge-colour padding); on 13 crops the browser and Python inputs differ by under
+0.3% on average, from resampling only. Fonts installed on the device that FontID
+names are fitted directly instead of asking for an upload.
+
+Step 4 is now **Keep this line** (replaces outlines, then moves on to the next
+found line, saying "Kept X. Next: Y."). OCR assets now load after conversion
+(to confirm found lines) rather than on the first selection; still same-origin.
+
+Tests (Linux Chromium, real Google-only FontID export in the build): typecheck,
+280 web tests and the FontID unit tests pass; `smoke:text`, `smoke:curve` and the
+new `smoke:lines` pass. Found-line detection was also checked on a synthetic
+badge (top and bottom arcs) and eight straight test lines including lowercase,
+descenders and a tilted heading. The smoke servers now serve `.mjs`/`.wasm` with
+correct types (needed for the ONNX runtime), and the font-picker step uses any
+installed font when Georgia is missing. No Python code changed.
+
+## FontID browser integration
+
+The editor now supports the `plate-fontid` ONNX embedder and float16 index
+export. Google Fonts are searchable and load on demand. Matching uses the
+exported similarity vectors and fits the selected text. Unavailable commercial
+faces are presented by name for user-supplied font upload.
+
+The Google-only training run is in progress outside this repository. No trained
+export was available for validation. A synthetic ONNX model and index passed
+browser inference and ranking, and the float16/ranking tests passed. The
+default build currently reports that identification is unavailable until the
+export is supplied. See `web/fonts/README.md` for the build command.
+
+The lettering editor now offers an Available fonts picker alongside the custom
+family field and font upload. Choosing a font refits the preview. Chromium
+verified switching to Georgia and the full text workflow. The picker checks
+the built-in candidate list for availability.
+
+## Curved lettering — 2026-12-19
+
+Selecting a line now detects curved lettering automatically. Letter blobs are
+fitted with a RANSAC circle, refined on letter baselines, and checked against a
+straight-line fit (short words on gentle arcs are compared by fit residuals).
+The arc is straightened into a flat strip for OCR, fonts are fitted on the arc
+itself, the overlay shows the baseline circle, and the SVG gets text on a
+circular path. `Arc rise` is replaced by `Curve radius` (signed; 0 straight,
+negative for text along the bottom) plus a hidden arc field, and Start X is
+measured from the middle of the line for curved runs. Only outlines lying in
+the lettering band are selected for replacement, so the art inside the arc is
+kept. Low-confidence OCR now fits anyway and says the reading is uncertain.
+The text colour is the most common lettering colour instead of the darkest.
+The font shortlist covers common macOS, Windows and Linux faces.
+
+Lantern logo: three different selection boxes all give circle centre (511, 508),
+radius 281, letter height 93, and read `LANTERN`. Synthetic badge: top and
+bottom arcs detected (bottom read `LIBRARY`, right font ranked first). Eight
+straight test lines, including lowercase with descenders, a tilted heading and
+two-letter words, stay straight; `VOTING LIBRARY` stays straight. New
+`npm run smoke:curve` passed; `smoke:text`, typecheck, build and all 280 web
+tests passed (Linux Chromium, so its font ranking uses Linux fonts). No Python
+code changed; the Python suite was not rerun.
+
+Low-confidence OCR displays its tentative text and a provisional overlay.
+Fitting waits for correction or an explicit fit action. Typecheck and browser
+text smoke passed. OCR confidence can still be wrong on artwork and curved text.
+
+## Font fitting refinement
+
+Follow-up on the Lantern screenshot adds automatic refitting when corrected
+words are committed and searches regular and bold for the selected family.
+Explicit weight changes still respect the chosen weight. Typecheck and
+Chromium text smoke passed. The actual original font remains unidentified.
+
+Changing the font family now fits it automatically on leaving the field.
+The fitter samples a wider size range, measures at up to 480px and uses
+additional placement and spacing refinement steps. Chromium smoke passed
+with 96% ink overlap on its synthetic text example. Curve rise remains manual.
+
+## Guided lettering selection
+
+Selecting a source line now starts local English OCR automatically and fits the
+current font when reading completes. The text field remains editable during
+recognition and a changed field is protected from a late OCR result. Read again
+is available for retries. The editor is labelled Edit lettering.
+The browser smoke test verified automatic reading, fitting, correction, export
+and undo. Font search remains an explicit action.
+Typecheck and build passed. Both full Python suite attempts exited with code 1
+without diagnostic output in the command runner, so their results are unverified.
+No Python tracing code changed.
+
+## Responsive text editor — 2026-12-19
+
+The text controls sit beside the source on medium screens, with SVG below the
+source and collapsed layers below both columns. Wide screens show source,
+controls and SVG side by side. On phones the source is capped at 30% of the
+viewport height and the editor comes before SVG and layers. OCR fits the current
+font after reading, and uploading a font fits it immediately when text exists.
+Selecting a region focuses the text field and scrolls to it on phones.
+
+Chromium verified positions and no horizontal overflow at 1200, 800 and 390px.
+Typecheck, build and the editable-text browser smoke test passed.
+
+Last updated: 2026-12-19 (website editable text) · Version 0.1.0 · Python tests:
+852 passed, 7 expected failures, 1 pre-existing palette parity failure.
+
+## Website editable text and local OCR — 2026-12-19
+
+- The web editor now supports selecting one source line, running English OCR
+  or typing the text, comparing a shortlist of available system fonts, and
+  importing a font file. Fit uses browser font shaping and source pixels to
+  optimize size, position, and tracking. Separated uppercase glyphs can get
+  automatic spacing corrections when these improve the raster fit.
+- The overlay and placement controls allow review before replacing selected
+  traced glyph paths. The download contains editable SVG text, with text on a
+  quadratic path when a rise is specified. The editor supports multiple lines,
+  an explicit font embedding option and undo. OCR results can be corrected before
+  replacement, and applied text can be reopened and edited independently.
+  Conversion settings are paused
+  during applied text edits to keep outline selections tied to their trace.
+- English Tesseract assets load on demand from PLATE and the crop is processed
+  in a browser worker. Manual transcription and fitting work without OCR.
+  The editor uses no generative endpoint. Exact font identification, automatic
+  text region and arc detection, and native Illustrator checks are open.
+- Chromium smoke on a synthetic file verified the real trace, same-origin OCR,
+  font fitting (91% source ink overlap), two live text runs, curved text and
+  character offsets, preserved unrelated geometry, uploaded font embedding,
+  correction before and after replacement, download and undo. Chromium emulation
+  at 390px confirmed no horizontal overflow. Build, typecheck and all 280 web
+  tests passed. On the real
+  Lantern logo it read `VOTING LIBRARY` correctly and ranked Helvetica first at
+  74% source ink overlap. It misread the curved `LANTERN` heading in the selected
+  region with a manually set arc, so the transcription needs review.
+- The pre-change Python suite found an existing web parity failure for
+  `shaded.png` with compact, four colours and 2× upscale (**852 passed, seven
+  xfailed, one failed**). The exact case differed five times in six paired runs
+  of the current Python engine. Resetting OpenCV's RNG to the same seed before
+  each half of a pair made all three additional pairs agree, consistent with
+  randomized k-means palette initialization. The final suite reproduced the same
+  failure and counts (492.85s). Logs: `/tmp/plate-web-text-{before,after}.log`.
+  No Python tracing code was edited for the feature. The website build is local.
+
+## Lantern cleanup, benchmark and renewed local-AI direction — 2026-12-19
+
+- Jessica liked the overall cleaned artwork and reported one remaining R-foot
+  defect. The previous navy recolour hid dark overlays but did not repair the
+  clipped contour. Fitted the two diagonal edges and flat bottom directly from
+  JPEG half-coverage crossings: SVG bottom y888.26, x641.56–653.74. Replaced only
+  that contour segment and one separate navy sliver below it; all other drawable
+  attributes asserted unchanged. Rendered/inspected at high zoom. Last correction
+  awaits owner visual review; do not claim she already accepted the final foot.
+- Prior image-specific cleanup in this run: 16 source-fitted straight gold ray
+  strokes (6.65px), six ten-vertex border stars, tangent-continuous upper-right
+  circle endpoint, three white specks and black/grey edge overlays removed. White
+  ballot retained, exterior/counters transparent. Final **85 objects / 880 anchors /
+  24 strokes / 6 polygons / 0 gradients**, 46483 bytes. This is output editing,
+  **not a general engine improvement or one-shot AI reconstruction**.
+- Refreshed all `logo.plate`, `logo.plate.cleaned`, `logo.plate.refined` SVG/PNG aliases
+  and report in the package assets; bytes checked against local outputs. Original
+  JPEG untouched. Source-fit scripts, before copies, crops, receipt and report live
+  in `out/lantern-voting/`; latest R proof `r-after-foot-repair.png`.
+- Added owner-authorized `samples/fixtures/lantern_voting/`: immutable source JPEG,
+  source-measured ray annotations, manual reference, provenance and diagnostic
+  baseline. `scripts/bench_lantern_voting.py` runs native smooth/JPEG, native
+  prepared-alpha/explicit-palette, plain VTracer on the same prepared image, and
+  manual reference separately. The matte preparation is case-specific, not a
+  general background-removal feature. No old bake-off weights/targets changed.
+- Measured minimum ray interior colour support: native JPEG **1.0000**, native
+  source-palette **.6748**, VTracer prepared **.0000**, manual **1.0000**. Minimum
+  star interior support **.9369/.9678/.0000/.9819**, lower-lettering navy support
+  **.9910/.9961/.5468/.9969**. Transparency probes **0/7, 7/7, 7/7, 7/7**. Native
+  JPEG still loses red flame and glass shading despite good ray support. Sampling
+  is deliberately diagnostic, not full silhouette/OCR/editability certification.
+  Rendered and inspected the generated outputs; local HTML/JSON in
+  `out/lantern-benchmark/`. Six new focused regressions and new Python-file Ruff pass.
+- Jessica explicitly renewed optional AI object recognition and editable strings
+  with matching fonts, proper kerning and text-on-curves **in SVG first**; native
+  `.ai` export is secondary. Existing VLM only names/groups; scene/emitter have no text
+  support. Added `docs/LOCAL-AI-RECONSTRUCTION.md` with staged acceptance criteria:
+  local OCR → region ownership/layout/font fitting → live SVG runs/text-on-path →
+  actual Illustrator text/save/reopen verification; bounded pixel-validated object
+  hypotheses before tracing. These features are **not implemented** by this handoff.
+  Further clarification: interactive font discovery, source links/similar alternatives,
+  user-supplied font substitution, Fit to original, overlay comparison and fine
+  spacing/curve controls. Record letterform similarity separately from layout fit.
+- Local experiment: LM Studio had no loaded models/server. Started localhost-only
+  API on port1234; existing qwen/qwen3.8-27b failed to load at context4096 with a
+  generic runtime error. No new model downloaded or successful VLM inference claimed.
+  Installed macOS Vision OCR read `VOTING LIBRARY` correctly but `ANTERN` at confidence1.
+  An annotated polar crop recovered `LANTERN`, also confidence1. Expected strings
+  were not supplied to OCR. Saved opt-in Swift diagnostic, crop helper, local JSON;
+  automatic baseline detection/font matching/export remain open. Mac-only experiment,
+  no added ML/core dependencies or production pipeline changes.
+- Validation: pre-change full suite **847 passed / 7 xfailed** (901.45s); final
+  full suite **853 passed / 7 xfailed** (516.71s), no skips/exclusions/xpasses.
+  Six new focused tests, new Python-file Ruff and diff checks pass. The saved Swift
+  probe was executed successfully on both original and rectified images; the saved
+  crop helper reproduces the actual OCR input pixels exactly. Logs:
+  `/tmp/plate-lantern-suite-{before,after}.txt`. No commit or push; all earlier
+  uncommitted pencil benchmark/docs remain preserved.
 
 
+
+
+## Lantern wordmark white-speck cleanup — 2026-12-19
+
+- Jessica noticed a white sliver at the T's upper-left corner. Identified the
+  `White_fine_detail` output path: three small disconnected white overlays at
+  the T top and two bottom-wordmark edges. Removed that stray path; retained
+  `White_shape_2` (ballot paper). Every other drawable attribute is asserted
+  unchanged. This is output cleanup, not a tracing-engine modification.
+- Re-rendered and inspected a 5× T crop on dark grey: the white glint is gone.
+  Opaque white pixels now occur only within ballot bounds x468–580/y631–737;
+  background and counters remain transparent. Final 100 objects / 1232 anchors.
+- Follow-up: Jessica named the T in VOTING and R foot in LIBRARY. Compared old
+  and current renders at high zoom; confirmed these are the two lower-wordmark
+  components already removed in that same cleanup. Current lower lettering has
+  no bright opaque pixels. Added byte-identical `logo.plate.cleaned.svg/.png`
+  copies to provide fresh preview paths. Evidence: `wordmark-t-r-check.png`.
+- Updated package `assets/logo.plate.svg`, `.plate.png`, `.plate.report.html`;
+  refreshed report counts/layer list. Before copies, cleanup script, final crop
+  and receipt are in `out/lantern-voting/`. Asset copies verified byte-identical.
+  No source image/engine changes, full-suite rerun, commit or push.
+
+
+## Lantern voting logo conversion — 2026-12-19
+
+- Jessica requested PLATE on the pq-lantern-voting package's `assets/logo.png` with
+  background removal. That filename was absent; used the sibling `logo.jpeg`
+  (1024×1024 RGB), explicitly reported to the owner. Original JPEG untouched.
+- Automatic smooth palette lost the red flame/accents. A foreground-sampled
+  11-colour explicit palette restores red/gold/navy and the glass highlight.
+  White background, letter counters and lantern-loop opening were converted to
+  alpha before tracing; preserved the source's enclosed white ballot component
+  (6675 core pixels) as opaque paper. No cryptographic/source-code work involved.
+- Final tracing recipe: smooth, work_size=2048, max_colors=24, simplify=.4,
+  snap_primitives=false, complete_hidden=false, remove_background=true, explicit
+  palette. 101 objects / 1238 anchors / 10 strokes / 1 gradient; 6.1s trace.
+- Output-only correction of two degenerate near-coincident-endpoint cubics in
+  Coral_shape_9 and Navy_fine_detail_2: replaced extreme control-handle excursions
+  with ~2.6–2.8px endpoint chords. Raw trace retained. This is the same overshoot
+  family noted in Contact Breach, not a general engine fix or regression closure.
+  Final white-background SSIM against original JPEG .9617.
+- Rendered/inspected on white and dark grey. Corner, sampled letter counters and
+  loop opening alpha=0; ballot sample RGBA (255,255,255,255). Delivered
+  `/Volumes/Code/express-suite/packages/digitaldefiance-pq-lantern-voting/assets/`
+  `logo.plate.svg`, `logo.plate.png` (transparent), `logo.plate.report.html`.
+  Output copies verified byte-identical. Source, variants, palette, renders and
+  detailed receipt live in `out/lantern-voting/`.
+- Artifact-only conversion; no engine/Nx project changes, new fixture/test-suite
+  rerun, commit or push. Existing PLATE work remains preserved. Date checked with
+  the desktop client-time tool; historical test count above was not re-certified.
+
+
+## Contact Breach logo conversion — 2026-12-09
+
+- Jessica requested PLATE on `/Volumes/Code/contactbreach/assets/logo` and preferred a
+  transparent background. Input resolved to `logo.png`, 2048×2048 RGB black/white artwork.
+  Prepared a black RGBA tracing copy by converting white/grey matte pixels into alpha;
+  background and internal white cutouts are transparent. Original PNG untouched.
+- Traced with max, max_colors=2, denoise=0, filter_speckle=2, snap_primitives=false,
+  complete_hidden=false, remove_background=true. Full source resolution preserved.
+  332 drawables / 12683 anchors / 2 native strokes; tracing time 27.2s.
+- Render inspection caught one degenerate cubic in `Black_shape_103`: endpoints only
+  ~2px apart, with control points at (1471.82,-1101.98)/(182.07,2475.56), creating a false
+  faint hairline across blank space. Applied an **output-only** correction replacing that
+  one cubic with its endpoint chord. No pipeline fix is claimed; an engine regression/fix
+  for this overshoot remains a follow-up. Preserved the raw trace for diagnosis.
+- Final SSIM .9726 against transparent tracing input, .9660 against original RGB on white.
+  Visually checked the full skull, glitch/QR-like texture, wordmark and signal curves.
+  Output PNG corner and sampled eye cutout are RGBA (0,0,0,0); alpha spans 0–255.
+  Delivered `assets/logo.plate.svg`, `logo.plate.png` (transparent) and
+  `logo.plate.report.html`; copied bytes verified. No QR scan/functionality claim made.
+- Local recipe, input, raw/final SVGs, renders and receipt: `out/contactbreach/`.
+  No PLATE implementation changes, new fixture, full-suite rerun, commit or push.
+  Existing uncommitted benchmark/docs are preserved; suite count above is historical.
+
+
+## PLATE listed on Digital Defiance — 2026-12-01
+
+- Jessica requested adding PLATE to Digital Defiance's project listing. Published a
+  dedicated **PLATE - Raster to Layered SVG** card after Research Force, describing
+  free MIT-licensed PNG/JPG-to-editable layered SVG conversion, objects/shapes/strokes,
+  on-device browser processing without upload/account, and the available Python CLI.
+  Links: https://plate.digitaldefiance.org/ and https://github.com/Digital-Defiance/PLATE.
+- Website repository: `/Volumes/Code/gitdash-digitaldefiance` (GitDash, not PLATE's web
+  app). Signed commit **40b5dfb851fc525514ae8a9d80794fbafc2e1b1f** pushed to main.
+  Only the Projects content row and a new published revision were changed; all 116
+  existing content blocks and the previous published revision were preserved.
+- GitHub Pages build and deployment both succeeded:
+  https://github.com/Digital-Defiance/gitdash-digitaldefiance/actions/runs/46722719313.
+  Live: https://digitaldefiance.org/pages/projects/. Verified actual published heading,
+  description and both link targets using live HTML and browser rendering. Both targets
+  returned HTTP 200. Production screenshot: `out/web-review/digital-defiance-plate-listing.jpg`.
+- Built and reviewed in an isolated checkout. The macOS local build needed a temporary
+  dependency-only `Tray.js`→`Tray.tsx` import workaround for a case-insensitive filesystem
+  collision; no dependency/source/lockfile workaround was committed. Production's unmodified
+  Linux build passed. Canonical local website main was fast-forwarded and remains clean.
+- No PLATE code changes, test-suite revalidation, or commit/push in the PLATE repository.
+  The historical suite count above and existing benchmark/font work remain unchanged.
+
+
+## Wavestead supplied VAG Rounded font — 2026-11-27
+
+- Jessica supplied OTF/WOFF/WOFF2 in the Wavestead assets folder and requested that
+  the SVG use it. Identified as **VAG Rounded / Black**. Replaced the nine traced
+  letter paths with one editable `text` node, font-family `VAG Rounded`, weight 900,
+  and embedded the provided WOFF2 in an SVG `@font-face` declaration. The wordmark
+  is fitted to its former bounds; supplied-font letterforms intentionally differ.
+- Retained both traced icon path strings exactly, source-sampled dark navy-blue
+  shading, original 2172×724 transparent canvas and named Illustrator layers.
+  Final artwork: two icon paths plus one live text object. No font installation or
+  changes to PLATE's implementation; the original PNG and font files are untouched.
+- Actual browser verification: embedded font reports loaded; correct rounded
+  letterforms inspected both standalone and through a normal HTML `img` element.
+  SVG structure, icon geometry and transparent corner checked. Cairo on this Mac
+  ignores the embedded face and falls back; the matching transparent PNG instead
+  uses the actual supplied OTF through FreeType, with the original icon rendering.
+- Updated `/Volumes/Code/wavestead/assets/wavestead.plate.svg`, `.plate.png` and
+  `.plate.report.html`; copied bytes verified. Earlier traced SVG preserved locally
+  as `out/wavestead/wavestead.outlined.svg`. Reproduction scripts and receipt:
+  `out/wavestead/{use_vag_rounded.py,render_font_png.py,wavestead.font.run.json}`.
+  Browser screenshots: `wavestead.font.browser.jpg`, `wavestead.font.embedded-image.browser.jpg`.
+- Artifact-only edit; no fresh full-suite run or commit/push. Prior suite counts
+  remain historical. Existing benchmark and handoff edits are preserved.
+
+
+## Wavestead transparent logo conversion — 2026-11-27
+
+- Jessica requested PLATE on `/Volumes/Code/wavestead/assets/wavestead.png` (2172×724,
+  transparent), then confirmed transparency and noted the wordmark should be blueish.
+  Traced with smooth, work_size=3072, max_colors=24, snap_primitives=false. Disabling
+  snapping preserves the small door's smooth arch; 11 drawable shapes / 187 anchors.
+- Per-image output colour correction samples the original opaque interiors of the nine
+  text paths, fitting gradients only for meaningful variation and using source medians for
+  the others. Original text is very dark navy: W median RGB (20,23,49), other letters around
+  (16–18,18–20,41–44). All traced path geometry is asserted unchanged by this colour pass.
+  Names changed Black→Navy. Final SVG has two real source-fitted gradients, 11 named layers;
+  SSIM **.9918 white / .9969 dark** (initial snapped trace .9913 white).
+- Rendered and inspected. Alpha verified 0–255, canvas corner RGBA (0,0,0,0), no full-canvas
+  background rectangle. White was used only for local visual preview, not the delivered SVG
+  or PNG. Delivered beside original: `wavestead.plate.svg`, `wavestead.plate.png` (transparent)
+  and `wavestead.plate.report.html`. Original PNG untouched; copied output bytes verified.
+- Reproduction, baseline variants, renders and receipt: `out/wavestead/`, including
+  `restore_text_colour.py` and `wavestead.plate.run.json`. No tracing implementation change,
+  tests added, commit or push. Full-suite numbers above are the prior verified checkpoint,
+  not a fresh suite run for this conversion. Existing pencil/chain work is preserved.
+
+
+## Glossy pencil/chain cleanup and new benchmark — 2026-11-19
+
+- Jessica requested programmatic gradient cleanup, crisp chain edges, then inclusion of the
+  JPEG as a benchmark. She also supplied a separate Gemini SVG as a simplified structural
+  hint. Both originals are preserved verbatim under `samples/fixtures/gemini_pencil_chain/`
+  with SHA-256/provenance and explicit licence caveats. The Gemini SVG has different layout
+  and six rather than seven terminals; it is not a pixel/exact-object target.
+- Added an **image-specific independent redraw**, not an engine improvement: clean path
+  geometry, 14 editable SVG gradients with source-sampled stops, 51 drawable objects, six
+  named Illustrator layers. Rendered/inspected full artwork and source/trace/redraw chain
+  comparison. The gradients retain the cyan link's glossy highlights. Delivered separately
+  from automatic output so its source geometry/shading differences remain explicit.
+- `scripts/bench_gemini_pencil.py` compares default/max/smooth/source-palette native runs,
+  plain VTracer and the independent redraw. The alternate Gemini SVG appears for visual
+  structure only. Profiles compare actual source RGB shading; edge metrics retain missing
+  coverage/placement errors rather than rewarding absent or shifted geometry. Added six
+  tests for source hashes, vector/gradient integrity, reproducible redraw, straight edges,
+  and metric behaviour on missing/shifted/wavy boundaries and flat/quantized ramps.
+- **Measured:** standard native recipes 18–21 shapes/0 gradients, SSIM .9432–.9437,
+  mean gradient-profile RMSE ~139.5 (lost cyan/gold); source-palette recipe 99 shapes/0
+  gradients, SSIM .9641/RMSE 8.644, max straight-edge wobble .332px; VTracer 303 shapes/
+  0 gradients, SSIM .9694/RMSE 12.097. Independent redraw: 51 objects/14 gradients,
+  SSIM .9568/RMSE 5.316, max straight-edge wobble .0011px. Lower SSIM is not hidden:
+  this redraw is a cleaner visual reference, not a fidelity winner or automatic result.
+  The source's edges wobble .009–.022px. Native recovery remains an open new diagnostic.
+- All automatic runs and plain VTracer completed; final benchmark JSON/configs, render PNGs
+  and self-contained `comparison.html`: `out/gemini-pencil-benchmark/`. Committed-intent
+  diagnostic receipt: fixture `baseline.json`; goals/method: `docs/GEMINI-PENCIL-BENCHMARK.md`.
+  No changes to `src/plate/`, existing presets/targets, bake-off weights or VTracer baseline.
+- **Validation:** final full suite **847 passed / 7 xfailed** (465.64s), no skips/exclusions/
+  xpasses. Focused six new tests, new scripts/tests Ruff and diff checks pass. Baseline full
+  suite: 840 passed/7 xfailed with one sandbox-only local socket-bind failure; the unchanged
+  VLM module passes all four tests with loopback permission, also enabled for the final suite.
+  Logs: `/tmp/plate-gemini-gradients-{before,final}-pytest.txt`. No robustness/website or native
+  Illustrator import claims were re-certified; all benchmark SVGs were rendered/inspected.
+- Desktop deliverables: `Gemini_Generated_Image_kudbddkudbddkudb.clean.svg`,
+  `.clean.preview.png` and `.comparison.html`, alongside the original JPEG; copied bytes
+  verified against the local reference/report. Prior `.plate.svg` result remains untouched.
+- **Owner visual acceptance:** Jessica reviewed the clean SVG and called it a good result.
+  Recorded as the accepted visual reference, with the JPEG still authoritative for geometry;
+  the alternate Gemini redesign remains construction guidance only.
+- Nothing committed or pushed. Earlier Desktop-conversion STATUS entry remains below.
+
+
+## Desktop Gemini pencil image conversion — 2026-11-19
+
+- Owner requested a PLATE run on `~/Desktop/Gemini_Generated_Image_kudbddkudbddkudb.jpeg`
+  (1024×1024). No engine or website code changed; no commit/push performed.
+- Automatic max/illustration palettes discarded cyan/gold, producing SSIM .9437/.9432.
+  A source-sampled palette with near-duplicate colours merged to 13 entries retains them.
+  Rejected the smooth-preset variant after rendering showed cap distortion despite .9649 SSIM.
+- Delivered `Gemini_Generated_Image_kudbddkudbddkudb.plate.svg`, `.plate.report.html`,
+  `.plate.preview.png` and standalone `.plate.toml` beside the source on the Desktop.
+  Final recipe: max + explicit palette, filter_speckle=20, edge_smooth=1,
+  snap_primitives=false, complete_hidden=false. **99 shapes / 1686 anchors / SSIM .9641**,
+  3.9s tracing. Rendered and visually inspected: main elements preserved; original gradients
+  remain visibly posterized. This is a conversion result, not a new quality certification.
+- Reproduction/evidence: `out/gemini-pencil/{final.svg,final.png,final.report.html,final.toml,run.json}`.
+  No implementation changes or test-suite revalidation; prior suite counts remain historical.
 
 
 ## Expandable layer/object tree — 2026-11-03 (publication approved)
@@ -2188,3 +2686,10 @@ Spike done-definition: MET (amended by owner decision)
 <!-- SPIKE:browser-web-page:gate:end -->
 
 <!-- SPIKE:browser-web-page:end -->
+
+## Slanted flat stroke ends no longer get round caps (2026-12-20)
+- Symptom: at 1x presets the Lantern ring's two arc ends came out as rounded caps with an upturned bulge; the original ends are flat slanted cuts.
+- Cause: `strokes._flat_terminal` only tested straight ahead of the stroke axis (a slanted cut shows only its sharp corner), and `fit_stroke` skipped the flat-cap check entirely when noisy JPEG edges gave no coverage contour.
+- Fix: new `strokes._oblique_flat_cut` (tries 35-145 degrees off the axis, strokes >= 6 px wide only) used by `fit_stroke` and `_refit_exposed_curve`; `fit_stroke` falls back to the mask outline when there is no coverage contour.
+- Test: `test_slanted_flat_ring_ends_are_not_given_upturned_round_caps`. 60-sample default-config run: 3 changed (logo_plate slightly better, Lantern and Research Force unchanged in error), none worse. Rebuilt wheel is in web/dist.
+- Follow-up: the browser's "Logo with small text (2x)" preset still hooked the ring ends, because the flat-cut tolerances were fixed in pixels and a 2x analysis doubles the stroke width and its edge noise. `_oblique_flat_cut` now scales its window and residual with the stroke width (`test_oblique_flat_cut_tolerances_scale_with_stroke_width`). Verified in the web build with headless Chromium on the Lantern JPEG, all presets.

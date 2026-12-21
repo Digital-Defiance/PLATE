@@ -276,3 +276,22 @@ def test_fully_antialiased_2px_mark_is_below_the_isolated_alpha_admission_floor(
     seg = segment(_loaded(_isolated_aa_mark(2)), Config())
     assert np.linalg.norm(seg.palette.astype(float) - np.array(CREAM), axis=1).min() >= 20, \
         "the 2px fully-antialiased mark must stay below the admission floor"
+
+
+def test_noisy_small_solid_colour_beside_a_large_background_is_kept():
+    """JPEG-like noise scatters a small solid colour over hundreds of near-identical
+    values, none repeating often enough for the exact-repeat palette (0.04% of flat
+    pixels, dominated here by a large white background). The Lantern logo's red flame
+    and trim vanished this way. The palette must still recover the colour, and the
+    region must take it rather than a neighbour's."""
+    rng = np.random.default_rng(7)
+    img = np.full((600, 600, 3), 255, np.float32)
+    img[100:500, 100:250] = NAVY
+    img[260:310, 380:430] = (210, 64, 64)          # 2,500 px of red, 0.7% of the image
+    img = np.clip(img + rng.normal(0, 1.5, img.shape), 0, 255).astype(np.uint8)
+    seg = segment(_loaded(img), Config())
+    red = np.array((210, 64, 64))
+    assert np.linalg.norm(seg.palette.astype(float) - red, axis=1).min() < 16, seg.palette
+    assert _color_mask(seg, seg.palette[np.linalg.norm(seg.palette.astype(float) - red, axis=1).argmin()])[270:300, 390:420].all()
+    # Noise alone never adds colours: the white and navy areas stay single colours.
+    assert len(seg.palette) == 3, seg.palette

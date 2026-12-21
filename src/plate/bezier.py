@@ -47,7 +47,11 @@ def _generate(P, u, t1, t2):
     else:
         a1 = a2 = 0.0
     seg = np.linalg.norm(p3 - p0)
-    if a1 < 1e-6 * seg or a2 < 1e-6 * seg:
+    # A handle longer than the polyline it fits is a least-squares blow-up (a few
+    # nearly collinear points), not a curve: it draws a long hairline loop far
+    # outside the shape. Treat it like a degenerate fit and use the chord heuristic.
+    length = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())
+    if a1 < 1e-6 * seg or a2 < 1e-6 * seg or a1 > length or a2 > length:
         a1 = a2 = seg / 3
     return np.array([p0, p0 + t1 * a1, p3 + t2 * a2, p3])
 

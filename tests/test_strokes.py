@@ -203,3 +203,38 @@ def test_ember_recovers_more_whiskers_without_regressing_originals():
     root = pipeline.run(directory / "logo_root_seal.png", Config())
     assert root.stats["shapes"] == 45    # was 51 before the Task 5 ring reunion
     assert root.stats["strokes"] >= 8    # was 3 before adaptive refit
+
+
+def _stroke_boundary(width, flat, noise, seed=3):
+    """Boundary of a horizontal stroke ending at x=0: slanted 60 degree flat cut or round cap."""
+    rng = np.random.default_rng(seed)
+    half = width/2
+    xs = np.arange(-3*width, 0, 1.0)
+    pieces = [np.c_[xs, np.full(len(xs), -half)], np.c_[xs, np.full(len(xs), half)]]
+    if flat:
+        y = np.arange(-half, half+.01, 1.0)
+        pieces.append(np.c_[y/np.tan(np.radians(60)), y])
+    else:
+        t = np.linspace(-np.pi/2, np.pi/2, int(np.pi*half)+2)
+        pieces.append(np.c_[half*np.cos(t)-half, half*np.sin(t)])
+    points = np.vstack(pieces)
+    return points+rng.normal(0, noise, points.shape)
+
+
+@pytest.mark.parametrize("width,noise", [(13, .15), (26, .3)])
+def test_oblique_flat_cut_tolerances_scale_with_stroke_width(width, noise):
+    """A slanted flat cut is recognised at 1x and at the 2x analysis size (twice the width and
+    twice the edge noise), while a round cap of the same width never is."""
+    from plate.stages.strokes import _oblique_flat_cut
+
+    outward = np.array([1., 0.])
+    end = np.array([0., 0.])
+    for seed in range(5):
+        assert _oblique_flat_cut(_stroke_boundary(width, True, noise, seed), end, outward, width)
+        assert not _oblique_flat_cut(_stroke_boundary(width, False, noise, seed), end, outward, width)
+
+
+def test_oblique_flat_cut_ignores_thin_lines():
+    from plate.stages.strokes import _oblique_flat_cut
+
+    assert not _oblique_flat_cut(_stroke_boundary(4, True, .05), np.zeros(2), np.array([1., 0.]), 4)

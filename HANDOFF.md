@@ -1,8 +1,88 @@
-# PLATE handover — 2026-11-03 (expandable layer/object tree)
+# PLATE handover — 2026-12-19 (Lantern logo and local recognition)
 
 Read `AGENTS.md`, then `STATUS.md`, then `ROADMAP.md`, then this file. This records
 the immediate state at handover. Be skeptical of prose; verify with `pytest` and by
 rendering.
+
+## Current web preview — editable text
+
+- Local PLATE at `http://127.0.0.1:8773/` includes **Recover editable text**.
+  Select a line, run browser-local English OCR or type the text, fit a font,
+  and replace selected outlines. Correct before applying or reopen an applied
+  run with its Edit button. The SVG keeps real text, including a circular
+  text path for curved lines. Curves are detected automatically when a line is
+  selected (Curve radius overrides it; 0 is straight, negative runs along the
+  bottom). Installed font comparisons and custom file embedding are available.
+  Broad font identification remains open.
+- `npm run smoke:text` against the built shell and wheel checks OCR, fitting,
+  both correction paths, editable SVG export, and undo. The optional
+  `PLATE_TEXT_FONT` input exercises font embedding. 280 web tests pass.
+- `npm run smoke:lines` covers found lines (dashed boxes in Source), Keep this line
+  moving on to the next line, and letters-only reading of a loose box.
+- `npm run smoke:curve` runs the real Lantern logo: plain-box selection of the
+  arched title, automatic curve, OCR of the straightened strip, fit and export.
+- Real Lantern OCR now reads the curved title (`LANTERN`, circle r≈281 px).
+  The fit suggested Helvetica for the lower line at 74% source ink overlap.
+  See STATUS for Python suite outcomes and the existing randomized palette
+  parity issue. This build was tested locally.
+
+## Latest checkpoint — Lantern cleanup and local recognition direction
+
+- Jessica accepted the general cleanup, then requested one last R-foot repair.
+  Restored the shortened diagonal foot from JPEG coverage measurements and removed
+  the separate sliver. Final SVG: 85 objects/880 anchors/24 strokes, transparent
+  background/counters, opaque white ballot. All package SVG/PNG aliases refreshed;
+  `out/lantern-voting/r-after-foot-repair.png` is the latest proof. Last foot change
+  awaits her visual review. All cleanup is image-specific, not engine recognition.
+- Owner-authorized fixture/diagnostic: `samples/fixtures/lantern_voting/`,
+  `scripts/bench_lantern_voting.py`, six new tests. Source JPEG immutable; manual
+  reference and native/VTracer outputs clearly separated. Native explicit-palette
+  minimum ray interior colour support .6748 vs manual1; native JPEG loses red/glass
+  despite good ray support. Baseline JSON and local comparison HTML record limits.
+- **New explicit direction:** local AI should recognize objects and recover editable
+  type strings. Latest clarification: SVG first, matching fonts, proper kerning
+  and text-on-curves; `.ai` later. Interactive font discovery/substitution with
+  "Fit to original" and source overlays is part of this goal, not just exact-font
+  detection. See `docs/LOCAL-AI-RECONSTRUCTION.md`
+  and the newest ROADMAP section; older parked-AI notes are superseded for this work.
+  No recognition/text/export stage is implemented. First next step: text scene
+  contract, straight local OCR ownership + supplied-font fitting, then curved runs
+  and actual Illustrator text/save/reopen tests. Preserve traced fallbacks.
+- Live prototype: macOS Vision reads straight `VOTING LIBRARY`; curved JPEG heading
+  wrongly `ANTERN` at confidence1, annotated unroll correctly `LANTERN`. Saved
+  opt-in Swift probe and crop helper; local OCR JSON under `out/lantern-voting/`.
+  Arc detection is annotated, not automatic. LM Studio localhost1234 was started,
+  but existing qwen/qwen3.8-27b failed to load at context4096. No download/successful
+  VLM inference. Server left localhost-only; model load was unsuccessful.
+- Final full suite **853 passed/7 xfailed** (516.71s), before847/7 (901.45s), no
+  exclusions/skips/xpasses. Six focused new regressions, new Python-file Ruff and
+  diff checks pass. Saved Swift probe executed on both inputs; helper reproduces
+  the actual OCR crop pixels. Logs `/tmp/plate-lantern-suite-{before,after}.txt`.
+- No core pipeline/defaults changed; no commit/push. Preserve earlier uncommitted
+  pencil benchmark work below. No website/native Illustrator re-certification.
+
+## Prior checkpoint — pencil/chain diagnostic and independent cleanup
+
+- Jessica requested gradient/edge cleanup of her Desktop JPEG, adding it as a benchmark,
+  and inspecting her separate Gemini SVG for structural hints. Files, hashes, recipe and
+  independent reference: `samples/fixtures/gemini_pencil_chain/`; full method/baseline:
+  `docs/GEMINI-PENCIL-BENCHMARK.md`. The supplied Gemini redesign differs in layout and
+  drops one terminal, so it is deliberately excluded from pixel/exact-object matching.
+- Clean redraw is image-specific authored geometry with 14 source-sampled SVG gradients,
+  51 objects and named layers. **It is not automatic PLATE output or a pipeline fix.**
+  Standard presets still lose cyan/gold; explicit palette retains colour but bands/waves.
+  New automatic-quality goals remain open in ROADMAP; no old audit gate was altered.
+- Run `.venv/bin/python scripts/bench_gemini_pencil.py` with Cairo configured. It includes
+  four native recipes, unchanged plain VTracer, source-measured gradient/edge diagnostics,
+  the redraw and visual-only Gemini reference. Output HTML/SVG/PNG/JSON under
+  `out/gemini-pencil-benchmark/`. No `src/plate/` changes, no commit/push.
+- Jessica reviewed and accepted the delivered clean SVG as a good visual result. The JPEG
+  remains authoritative for shape/proportions; the Gemini alternate is guidance only.
+- Final full suite **847 passed / 7 xfailed** (465.64s), no skips/exclusions/xpasses. Six
+  focused tests, new-file Ruff and diff checks pass. Baseline sandbox socket-bind failure
+  was isolated: all four unchanged VLM tests pass with loopback permission, also enabled
+  for the final full suite. See STATUS for logs and Desktop output paths. Prior checkpoints
+  below are historical; this task did not re-verify or publish the website.
 
 ## Latest checkpoint — expandable objects (publication approved)
 

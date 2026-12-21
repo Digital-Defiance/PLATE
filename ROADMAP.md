@@ -1,6 +1,11 @@
 # ROADMAP / TODO
 
-Updated: 2026-11-02. **The classical engine is complete (engine-completion spec / R8 closed).**
+Updated: 2026-12-19. Latest owner direction: optional local recognition and **editable
+SVG text with font matching, curved baselines and fitted spacing**; see the renewed
+milestone below. Native `.ai` delivery is secondary to getting the SVG text right.
+
+Historical checkpoint, 2026-11-02: **the classical engine was closed under the
+engine-completion spec / R8.**
 Every in-scope engine-quality gap (R1–R7, R9) is in a terminal state — **9 FIXED, 11 DOCUMENTED
 LIMIT** — with its moving number or pin test named in `STATUS.md`'s per-requirement ledger. The
 P1 engine items below (bake-off-driven JPEG/completion/same-colour, and "further robustness"
@@ -45,6 +50,61 @@ Owner steering: Jessica explicitly allows scope expansion as useful, provided
 every addition and remaining item is recorded here and in HANDOFF. At the current
 usage limit, finish a verified checkpoint before starting further expansion.
 
+## Renewed owner direction — local recognition and editable text (2026-12-19)
+
+Jessica explicitly reopened local AI object recognition and editable text/Illustrator
+delivery. This supersedes the earlier parked-AI/export-declined statements for this
+new opt-in work; it does not change the historical classical-engine audit results.
+
+- [x] Add the owner-authorized Lantern voting JPEG, cleaned vector reference and
+  source-measured ray annotations to the diagnostic suite. Native JPEG/smooth,
+  native prepared-alpha/source-palette and plain VTracer stay separate from the
+  manual cleanup. Six regressions cover fixture integrity, matte/paper handling,
+  missing/wrong-colour ink, vectors, heading crop and the restored R foot.
+- [x] Test a genuinely local OCR path: straight `VOTING LIBRARY` recognized;
+  raw curved heading incorrectly `ANTERN` at confidence 1. An annotated polar
+  rectification recovers `LANTERN`. This is a prototype, not automatic arc detection.
+- [x] Add the interactive website workflow with a selected region, English OCR
+  or typed text, system font comparisons, supplied fonts, fit and source
+  overlay, manually positioned text on a curve, and live SVG export. Local
+  Chromium verified flat and curved runs. Automatic discovery and precise
+  original-font identification remain separate milestones below.
+- [ ] Recover straight editable SVG text runs with local OCR, source ownership,
+  supplied/installed-font matching, layout fitting, kerning/tracking and outlined
+  fallbacks. This is the primary product goal, independent of `.ai` export.
+- [ ] Interactive font discovery/substitution: likely originals and similar-font
+  previews, source links, supplied/installed-font selection, Fit to original,
+  overlay comparison and editable spacing/curve controls. Optimize the selected
+  substitute; separate letterform similarity from layout accuracy. No catalogue
+  or automatic font-acquisition integration is implemented yet.
+- [ ] Detect and reconstruct curved baselines; validate editable text-on-path in
+  SVG first and then Illustrator. Fit per-character spacing where supported while
+  retaining a whole string; correct spelling and a close font are separate checks.
+- [ ] Build a document-preserving native Illustrator `.ai` exporter and verify
+  actual text strings/fonts after save/reopen. Existing save/reopen test machinery
+  is a starting point, not a released exporter or live-text certification.
+- [ ] Add bounded local object/primitive proposals before tracing; validate each
+  against pixels, holes, colour and ordering. Lantern rays/stars/arcs and pencil
+  chain geometry are the first real-artwork cases. Do not promote manual redraws
+  as native improvements. LM Studio's existing model failed to load in this run;
+  vision-model inference remains unverified here.
+
+Design, source pointers, measured OCR outcome and acceptance criteria:
+[`docs/LOCAL-AI-RECONSTRUCTION.md`](docs/LOCAL-AI-RECONSTRUCTION.md).
+
+
+## New owner-provided diagnostic — 2026-11-19
+
+- [x] Add glossy pencil/chain/cloud JPEG as an immutable benchmark, with the
+  separately supplied Gemini redesign as a structural hint. Four native recipes,
+  VTracer control, source-measured gradient/edge diagnostics and an independent
+  clean vector reconstruction; see `docs/GEMINI-PENCIL-BENCHMARK.md`.
+- [ ] Automatic quality remains unresolved on this new case: default recipes lose
+  cyan/gold; an explicit palette retains colour but produces 99 flat objects and
+  wavy links. Recover coherent smooth fills and source-supported chain geometry.
+  Keep the source, clean redraw and Gemini redesign distinct; no exact object
+  oracle can be inferred from the simplified redesign. Do not claim the redraw
+  is a pipeline improvement or reopen/alter the previous engine audit's evidence.
 
 ## Website product follow-up — 2026-11-03
 
@@ -372,8 +432,9 @@ not complete these tasks. See the current-gap table in `STATUS.md`.
 ## P2 — optional naming/grouping and text
 
 Current architecture: classical CPU geometry, no GPU/heavy ML; VLM naming/grouping
-is optional and off by default. Earlier SAM, VLM geometry-merge and VLM preset
-ideas are parked, requiring Jessica's explicit change of direction before work.
+is optional and off by default. Jessica explicitly renewed recognition and
+editable-text work on 2026-12-19; see the new milestone above. Older parked items
+remain historical scope decisions, not a prohibition on this authorized work.
 
 - [ ] Improve optional VLM naming/grouping quality and latency without changing geometry.
 - [ ] Text detection/grouping: preserve outlined letters in a named text group, optionally OCR. Use the existing interior-text and edge-crossing fixtures; fixture creation is no longer a prerequisite.

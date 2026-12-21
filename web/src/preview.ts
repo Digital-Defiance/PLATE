@@ -263,10 +263,15 @@ export class Preview {
    */
   render(result: ConvertResult, source: PreviewSource): void {
     this.renderSource(source);
-    this.renderSvg(result.svg);
-    this.renderLayers(result.layers);
+    this.renderArtwork(result);
     this.renderWarnings(result.warnings);
     this.els.result.setAttribute("data-ready", "true");
+  }
+
+  /** Update the artwork while retaining the loaded source and its selection surface. */
+  renderArtwork(result: ConvertResult): void {
+    this.renderSvg(result.svg);
+    this.renderLayers(result.layers);
   }
 
   /**

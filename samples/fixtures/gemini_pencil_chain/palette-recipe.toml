@@ -1,0 +1,11 @@
+palette = ["#ffffff", "#153d64", "#0e1b46", "#09bff6", "#12547d", "#0e88ce", "#08e7fb", "#f2b65f", "#0af9fd", "#e5edcf", "#2d6d93", "#4abfdf", "#b18864"]
+
+# Combined with the max preset; these values make the recipe standalone.
+work_size = 3072
+max_colors = 32
+simplify = 0.35
+smooth = 0.7
+filter_speckle = 20
+edge_smooth = 1.0
+snap_primitives = false
+complete_hidden = false

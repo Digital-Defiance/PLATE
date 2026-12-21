@@ -554,7 +554,57 @@ def _refine(points, mask, radius):
     return p, widths
 
 
-def _flat_terminal(boundary, curves, width, tolerance=.12, front_fraction=.05):
+def _oblique_flat_cut(boundary, end, outward, width, window=.6, residual=.25):
+    """True when a straight cut crosses the stroke at a slant just behind ``end``.
+
+    The straight-ahead front test sees only the sharp corner of a slanted cut, so a
+    flat, obliquely cut stroke end got a round cap with an upturned bulge. Here every
+    direction from 35 to 145 degrees off the axis is tried: a flat cut is a run of
+    boundary points sharing one offset along its normal, as long as the stroke is
+    wide divided by the sine of the slant, with no gaps.
+    """
+    if width < 6:
+        # On a thin line a round cap's tip is as flat as a slanted cut within a pixel,
+        # so only wide strokes (the ring is ~13 px) carry enough evidence.
+        return False
+    # Edge noise grows with the stroke (a 2x analysis doubles a 13 px ring to ~25 px and its
+    # JPEG wobble with it), so the tolerances scale with the width. A round cap's tip
+    # stays under half the width wide inside this window, so it still cannot pass.
+    window = max(window, .05*width)
+    residual = max(residual, .02*width)
+    delta = boundary-end
+    near = boundary[np.linalg.norm(delta, axis=1) < 1.1*width]
+    if len(near) < 6:
+        return False
+    side = np.array([-outward[1], outward[0]])
+    for sign in (1, -1):
+        for degrees in range(35, 146, 5):
+            a = np.radians(degrees)
+            direction = np.cos(a)*outward+sign*np.sin(a)*side
+            normal = np.array([-direction[1], direction[0]])
+            offset = near @ normal
+            order = np.argsort(offset)
+            sorted_offset = offset[order]
+            hi = np.searchsorted(sorted_offset, sorted_offset+window, side="right")
+            counts = hi-np.arange(len(order))
+            start = int(counts.argmax())
+            members = near[order[start:hi[start]]]
+            if len(members) < 5:
+                continue
+            along = np.sort(members @ direction)
+            if np.ptp(along) < .75*width/np.sin(a) or np.max(np.diff(along)) > 2.5:
+                continue
+            if np.sqrt(np.mean(((members-members.mean(axis=0)) @ normal)**2)) > residual:
+                continue
+            # The cut must sit at the stroke's end, not along its side.
+            if (members.mean(axis=0)-end) @ outward < -.35*width:
+                continue
+            return True
+    return False
+
+
+def _flat_terminal(boundary, curves, width, tolerance=.12, front_fraction=.05, oblique=False,
+                   coarse=False):
     """Reject a confidently flat source cap before emitting a round-cap curve.
 
     Whole-shape IoU can hide the two missing corners of a long square-ended
@@ -565,6 +615,11 @@ def _flat_terminal(boundary, curves, width, tolerance=.12, front_fraction=.05):
         end, inner = (curve[0], curve[1]) if start else (curve[-1], curve[-2])
         outward = end-inner
         outward /= max(np.linalg.norm(outward), 1e-9)
+        if oblique and _oblique_flat_cut(boundary, end, outward, width,
+                                         *((1., .55) if coarse else ())):
+            return True
+        if coarse:
+            continue  # a staircase outline is too rough for the straight-ahead test
         delta = boundary-end
         along = delta @ outward
         cap = boundary[(along > .2*width) & (np.linalg.norm(delta, axis=1) < .9*width)]
@@ -694,7 +749,14 @@ def fit_stroke(mask: Mask, cfg: Config, circles: Sequence[tuple[Mask, Prim]] = (
     source = [] if field is None else contours_xy(field)
     if len(source) == 1:
         boundary = source[0]+[mask.x0-6, mask.y0-6]
-        if _flat_terminal(boundary, curves, best[1]):
+        if _flat_terminal(boundary, curves, best[1], oblique=True):
+            return None
+    else:
+        # No usable coverage contour (noisy JPEG edges): judge the slanted flat cut
+        # from the mask's own outline instead of silently skipping the check.
+        outline = contours_xy(mask.a)
+        if len(outline) == 1 and _flat_terminal(outline[0]+[mask.x0, mask.y0], curves, best[1],
+                                                oblique=True, coarse=True):
             return None
     full = Mask.from_full(best[2])
     full.x0 += int(low[0])
@@ -741,7 +803,7 @@ def _refit_exposed_curve(mask, points, width, img, color):
     if np.sqrt(np.mean(fitted.fun**2)) > .2 or np.max(np.abs(fitted.fun)) > .6:
         return None
     curve, width = fitted.x[:8].reshape(4, 2), float(fitted.x[8])
-    if _flat_terminal(boundary, [curve], width):
+    if _flat_terminal(boundary, [curve], width, oblique=True):
         return None
     yy, xx = np.indices(reference.a.shape)
     grid = np.c_[xx.ravel()+reference.x0, yy.ravel()+reference.y0]

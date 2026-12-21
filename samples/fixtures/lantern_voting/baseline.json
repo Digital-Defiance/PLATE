@@ -1,0 +1,177 @@
+{
+  "source_sha256": "a09dc87abf31cfeac6fa5049ac95c21308824115509f6bf749802a72c55db890",
+  "scope": "Diagnostic interior sampling; manual reference is output cleanup, not engine recovery.",
+  "runs": [
+    {
+      "name": "native-smooth-jpeg",
+      "automatic_plate": true,
+      "stats": {
+        "shapes": 70,
+        "groups": 53,
+        "layer_depth": 2,
+        "anchors": 627,
+        "gradients": 0,
+        "strokes": 5,
+        "anchors_per_shape": 8.96,
+        "primitive_ratio": 0.457,
+        "unnamed_ratio": 0.0,
+        "bytes": 33827
+      },
+      "diagnostic": {
+        "minimum_ray_colour_support": 1.0,
+        "minimum_star_colour_support": 0.9368635437881874,
+        "lower_wordmark": {
+          "samples": 10603,
+          "coverage": 1.0,
+          "correct_colour_support": 0.9910402716212393
+        },
+        "transparent_probe_alpha": [
+          255,
+          255,
+          255,
+          255,
+          255,
+          255,
+          255
+        ],
+        "transparent_probes_pass": 0,
+        "ballot_paper_rgba": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "name": "native-source-palette",
+      "automatic_plate": true,
+      "stats": {
+        "shapes": 101,
+        "groups": 67,
+        "layer_depth": 2,
+        "anchors": 1238,
+        "gradients": 1,
+        "strokes": 10,
+        "anchors_per_shape": 12.26,
+        "primitive_ratio": 0.0,
+        "unnamed_ratio": 0.0,
+        "bytes": 71127
+      },
+      "diagnostic": {
+        "minimum_ray_colour_support": 0.6747967479674797,
+        "minimum_star_colour_support": 0.9678068410462777,
+        "lower_wordmark": {
+          "samples": 10603,
+          "coverage": 0.9967933603697067,
+          "correct_colour_support": 0.9961331698575875
+        },
+        "transparent_probe_alpha": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "transparent_probes_pass": 7,
+        "ballot_paper_rgba": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "name": "vtracer-prepared-control",
+      "automatic_plate": false,
+      "stats": {
+        "shapes": 1727,
+        "groups": 0,
+        "layer_depth": 0,
+        "anchors": 5569,
+        "gradients": 0,
+        "strokes": 0,
+        "anchors_per_shape": 3.22,
+        "primitive_ratio": 0.0,
+        "unnamed_ratio": 1.0,
+        "bytes": 266538
+      },
+      "diagnostic": {
+        "minimum_ray_colour_support": 0.0,
+        "minimum_star_colour_support": 0.0,
+        "lower_wordmark": {
+          "samples": 10603,
+          "coverage": 1.0,
+          "correct_colour_support": 0.5468263698953126
+        },
+        "transparent_probe_alpha": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "transparent_probes_pass": 7,
+        "ballot_paper_rgba": [
+          250,
+          251,
+          251,
+          255
+        ]
+      }
+    },
+    {
+      "name": "manual-clean-reference",
+      "automatic_plate": false,
+      "stats": {
+        "shapes": 85,
+        "groups": 35,
+        "layer_depth": 2,
+        "anchors": 880,
+        "gradients": 0,
+        "strokes": 24,
+        "anchors_per_shape": 10.35,
+        "primitive_ratio": 0.071,
+        "unnamed_ratio": 0.0,
+        "bytes": 46483
+      },
+      "diagnostic": {
+        "minimum_ray_colour_support": 1.0,
+        "minimum_star_colour_support": 0.9818913480885312,
+        "lower_wordmark": {
+          "samples": 10603,
+          "coverage": 0.9968876733000094,
+          "correct_colour_support": 0.9968876733000094
+        },
+        "transparent_probe_alpha": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "transparent_probes_pass": 7,
+        "ballot_paper_rgba": [
+          255,
+          255,
+          255,
+          255
+        ]
+      }
+    }
+  ],
+  "date": "2026-12-19",
+  "reference_sha256": "f7066c0eb94e1ea3812ec23af47baa3dee4c151bca28c1d729be90c36609ca44",
+  "text_annotation": {
+    "curved": "LANTERN",
+    "straight": "VOTING LIBRARY",
+    "native_editable_text": false
+  }
+}

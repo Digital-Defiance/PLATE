@@ -18,6 +18,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
 import { buildBrowserBundles, injectMainBundle } from "./build-bundles.js";
 import { engineRevision } from "./build-revision.js";
@@ -54,6 +55,32 @@ async function main(): Promise<void> {
 
   const revision = await engineRevision(path.resolve(WEB_DIR, ".."));
   const bundles = await buildBrowserBundles(SRC_DIR, OUT_DIR, revision);
+  const fontsOut = path.join(OUT_DIR, "fonts");
+  await fs.mkdir(fontsOut, { recursive: true });
+  await fs.copyFile(path.join(WEB_DIR, "fonts", "google-catalog.json"), path.join(fontsOut, "google-catalog.json"));
+  const fontIdSource = process.env.PLATE_FONTID_MODEL || path.join(WEB_DIR, "fonts", "fontid");
+  const fontIdOut = path.join(fontsOut, "fontid");
+  await fs.mkdir(fontIdOut, { recursive: true });
+  const fontIdFiles = ["embedder.onnx", "index.json", "index.f16.bin"];
+  const hasModel = (await Promise.all(fontIdFiles.map(name =>
+    fs.access(path.join(fontIdSource, name)).then(() => true, () => false)))).every(Boolean);
+  await fs.writeFile(path.join(fontIdOut, "available.json"), JSON.stringify({ available: hasModel }));
+  if (hasModel) {
+    for (const name of fontIdFiles) await fs.copyFile(path.join(fontIdSource, name), path.join(fontIdOut, name));
+  }
+  const runtimeOut = path.join(fontsOut, "runtime");
+  await fs.mkdir(runtimeOut, { recursive: true });
+  for (const name of ["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
+    await fs.copyFile(path.join(WEB_DIR, "node_modules", "onnxruntime-web", "dist", name), path.join(runtimeOut, name));
+  }
+  await build({
+    entryPoints: [path.join(SRC_DIR, "fontid.ts")], outfile: path.join(OUT_DIR, "fontid.js"),
+    bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true,
+  });
+  await build({
+    entryPoints: [path.join(SRC_DIR, "google-fonts.ts")], outfile: path.join(OUT_DIR, "google-fonts.js"),
+    bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true,
+  });
   const html = await fs.readFile(path.join(WEB_DIR, "index.html"), "utf8");
   await fs.writeFile(path.join(OUT_DIR, "index.html"), injectMainBundle(html, bundles.mainFile));
 
@@ -61,6 +88,24 @@ async function main(): Promise<void> {
   await fs.mkdir(path.join(OUT_DIR, "examples"), { recursive: true });
   await fs.copyFile(path.join(WEB_DIR, "..", "samples", "badge.png"),
     path.join(OUT_DIR, "examples", "badge.png"));
+
+  // OCR is loaded only when requested and served entirely from this origin.
+  const modules = path.join(WEB_DIR, "node_modules");
+  const ocr = path.join(OUT_DIR, "ocr");
+  await fs.mkdir(ocr);
+  const ocrAssets = {
+    "tesseract.esm.min.js": "tesseract.js/dist/tesseract.esm.min.js",
+    "worker.min.js": "tesseract.js/dist/worker.min.js",
+    "tesseract-core-lstm.wasm.js": "tesseract.js-core/tesseract-core-lstm.wasm.js",
+    "tesseract-core-simd-lstm.wasm.js": "tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+    "eng.traineddata.gz": "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+    "tesseract-LICENSE.txt": "tesseract.js/LICENSE.md",
+    "tesseract-core-LICENSE.txt": "tesseract.js-core/LICENSE",
+    "worker.min.js.LICENSE.txt": "tesseract.js/dist/worker.min.js.LICENSE.txt",
+    "tessdata-README.txt": "@tesseract.js-data/eng/README.md",
+  };
+  await Promise.all(Object.entries(ocrAssets).map(([name, source]) =>
+    fs.copyFile(path.join(modules, source), path.join(ocr, name))));
 
   // Ship the Pages custom-domain file so every artifact deploy re-asserts the
   // domain (this workflow publishes only the artifact; without CNAME in it a

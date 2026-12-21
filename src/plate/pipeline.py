@@ -192,6 +192,14 @@ def run(path: Path | str, cfg: Config | None = None, labels: dict[int, str] | No
     img = load_image(path, cfg)
     H, W = img.alpha.shape
     seg = segment(img, cfg)
+    matte_removed = False
+    if cfg.remove_background:
+        # The background matte and its holes inside the artwork (letter counters)
+        # become transparent like an alpha channel, so later stages cut real holes.
+        from .stages.knockout import knockout
+        knocked = knockout(seg, img, cfg)
+        matte_removed = knocked is not seg
+        seg = knocked
     if cfg.gradients:
         from .stages.gradient import detect
         seg = detect(seg, img, cfg)
@@ -274,9 +282,10 @@ def run(path: Path | str, cfg: Config | None = None, labels: dict[int, str] | No
     t2 = time.time()
     shapes = seg.shapes
 
-    # background = root shape covering most of the canvas
+    # background = root shape covering most of the canvas. Once the matte itself has
+    # been knocked out, the largest remaining shape is artwork (a panel), not background.
     for rid in roots:
-        if shapes[rid].sil.area >= 0.6 * H * W:
+        if shapes[rid].sil.area >= 0.6 * H * W and not matte_removed:
             shapes[rid].is_background = True
             break
 

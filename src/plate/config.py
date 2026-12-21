@@ -32,7 +32,7 @@ class Config:
     group_depth: int = 3            # nesting depth of groups (0 = flat list of shapes)
     complete_hidden: bool = True    # reconstruct hidden parts of occluded shapes
     bleed: float = 1.0              # px that lower shapes extend under neighbours (no seams)
-    remove_background: bool = False # drop the full-canvas background shape
+    remove_background: bool = False # make the background colour transparent, inside the art too
     # --- curves ---
     simplify: float = 0.8           # max fitting error (px); higher = fewer anchors
     smooth: float = 0.8             # contour smoothing sigma (px) before fitting

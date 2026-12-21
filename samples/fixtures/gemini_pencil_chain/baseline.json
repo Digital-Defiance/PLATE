@@ -1,0 +1,618 @@
+{
+  "source_sha256": "6f624e85a0c79164e5c106f64caf9c69cdcd66ef53d441ded135ffd6cc0f8c71",
+  "source_metrics": {
+    "gradient_regions": {
+      "cyan_top": {
+        "profile_rmse": 0.0,
+        "curvature_rmse": 0.0
+      },
+      "cyan_bottom": {
+        "profile_rmse": 0.0,
+        "curvature_rmse": 0.0
+      },
+      "pencil_cap": {
+        "profile_rmse": 0.0,
+        "curvature_rmse": 0.0
+      }
+    },
+    "straight_edges": {
+      "middle_top": {
+        "coverage": 1.0,
+        "wobble_px": 0.0169307813447868,
+        "offset_px": 0.255988553455893,
+        "peak_to_peak_px": 0.06097019344650789
+      },
+      "middle_bottom": {
+        "coverage": 1.0,
+        "wobble_px": 0.008947553339193745,
+        "offset_px": -0.14713503489485902,
+        "peak_to_peak_px": 0.03682266009855084
+      },
+      "cyan_top": {
+        "coverage": 1.0,
+        "wobble_px": 0.009259887484556521,
+        "offset_px": 0.22123248184806243,
+        "peak_to_peak_px": 0.03355585224744573
+      },
+      "cyan_bottom": {
+        "coverage": 1.0,
+        "wobble_px": 0.021642791815271213,
+        "offset_px": 0.029516669515828653,
+        "peak_to_peak_px": 0.09350044365578469
+      }
+    },
+    "curve_coverage": 1.0,
+    "curve_ripple_px": 0.05443065851932286
+  },
+  "results": {
+    "plate-default": {
+      "role": "automatic PLATE output",
+      "shapes": 21,
+      "groups": 13,
+      "layer_depth": 1,
+      "anchors": 229,
+      "gradients": 0,
+      "strokes": 1,
+      "anchors_per_shape": 10.9,
+      "primitive_ratio": 0.524,
+      "unnamed_ratio": 0.0,
+      "bytes": 12014,
+      "mae": 5.836,
+      "psnr": 19.2,
+      "ssim": 0.9432,
+      "gradient_regions": {
+        "cyan_top": {
+          "profile_rmse": 142.30528070382147,
+          "curvature_rmse": 1.989113981238233
+        },
+        "cyan_bottom": {
+          "profile_rmse": 136.91792362323199,
+          "curvature_rmse": 10.496342998990794
+        },
+        "pencil_cap": {
+          "profile_rmse": 139.74240562236884,
+          "curvature_rmse": 0.21982837692101087
+        }
+      },
+      "straight_edges": {
+        "middle_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.18985780055289042,
+          "offset_px": 0.26249923566285815,
+          "peak_to_peak_px": 0.649735298325993
+        },
+        "middle_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.24925976213307435,
+          "offset_px": -0.22702331243215212,
+          "peak_to_peak_px": 0.7371201773149778
+        },
+        "cyan_top": {
+          "coverage": 0.0,
+          "wobble_px": null,
+          "offset_px": null,
+          "peak_to_peak_px": null
+        },
+        "cyan_bottom": {
+          "coverage": 0.2,
+          "wobble_px": 0.16868448084693274,
+          "offset_px": -0.13401152884966905,
+          "peak_to_peak_px": 0.5020975056688712
+        }
+      },
+      "curve_coverage": 1.0,
+      "curve_ripple_px": 0.07010164818298244,
+      "config": {
+        "work_size": 1536,
+        "upscale": 1.0,
+        "denoise": -1,
+        "interior_noise": 0.002,
+        "max_colors": 16,
+        "color_merge": 8.0,
+        "palette": [],
+        "filter_speckle": 6,
+        "edge_threshold": 10.0,
+        "jpeg_edges": false,
+        "group_depth": 3,
+        "complete_hidden": true,
+        "bleed": 1.0,
+        "remove_background": false,
+        "simplify": 0.8,
+        "smooth": 0.8,
+        "corner_threshold": 55.0,
+        "path_precision": 2,
+        "edge_smooth": 0.0,
+        "straighten": false,
+        "strokes": true,
+        "snap_primitives": true,
+        "snap_tolerance": 0.012,
+        "snap_max_px": 0.0,
+        "rescue_detail": false,
+        "rescue_min_area": 6,
+        "name_layers": true,
+        "vlm_url": "",
+        "vlm_model": "",
+        "vlm_groups": true,
+        "segmenter": "classical",
+        "gradients": true,
+        "grad_max_residual": 0.06,
+        "grad_min_bands": 6,
+        "grad_min_frac": 0.00017,
+        "grad_band_max_frac": 0.15,
+        "grad_step_de": 14.0,
+        "illustrator_layers": true
+      },
+      "trace_seconds": 1.6333129405975342
+    },
+    "plate-max": {
+      "role": "automatic PLATE output",
+      "shapes": 21,
+      "groups": 13,
+      "layer_depth": 1,
+      "anchors": 558,
+      "gradients": 0,
+      "strokes": 1,
+      "anchors_per_shape": 26.57,
+      "primitive_ratio": 0.524,
+      "unnamed_ratio": 0.0,
+      "bytes": 24711,
+      "mae": 5.809,
+      "psnr": 19.22,
+      "ssim": 0.9437,
+      "gradient_regions": {
+        "cyan_top": {
+          "profile_rmse": 142.30528070382147,
+          "curvature_rmse": 1.989113981238233
+        },
+        "cyan_bottom": {
+          "profile_rmse": 136.4465706711968,
+          "curvature_rmse": 10.056747104479347
+        },
+        "pencil_cap": {
+          "profile_rmse": 139.74240562236884,
+          "curvature_rmse": 0.21982837692101087
+        }
+      },
+      "straight_edges": {
+        "middle_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.03494624052737274,
+          "offset_px": 0.5076399376633276,
+          "peak_to_peak_px": 0.11712854470795264
+        },
+        "middle_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.0,
+          "offset_px": -0.5290456431534949,
+          "peak_to_peak_px": 0.0
+        },
+        "cyan_top": {
+          "coverage": 0.0,
+          "wobble_px": null,
+          "offset_px": null,
+          "peak_to_peak_px": null
+        },
+        "cyan_bottom": {
+          "coverage": 0.22,
+          "wobble_px": 0.5510909184924954,
+          "offset_px": -0.30145963298275547,
+          "peak_to_peak_px": 1.7224522202687922
+        }
+      },
+      "curve_coverage": 1.0,
+      "curve_ripple_px": 0.20915432287442293,
+      "config": {
+        "work_size": 3072,
+        "upscale": 1.0,
+        "denoise": -1,
+        "interior_noise": 0.002,
+        "max_colors": 32,
+        "color_merge": 8.0,
+        "palette": [],
+        "filter_speckle": 6,
+        "edge_threshold": 10.0,
+        "jpeg_edges": false,
+        "group_depth": 3,
+        "complete_hidden": true,
+        "bleed": 1.0,
+        "remove_background": false,
+        "simplify": 0.35,
+        "smooth": 0.7,
+        "corner_threshold": 55.0,
+        "path_precision": 2,
+        "edge_smooth": 0.0,
+        "straighten": false,
+        "strokes": true,
+        "snap_primitives": true,
+        "snap_tolerance": 0.012,
+        "snap_max_px": 0.0,
+        "rescue_detail": false,
+        "rescue_min_area": 6,
+        "name_layers": true,
+        "vlm_url": "",
+        "vlm_model": "",
+        "vlm_groups": true,
+        "segmenter": "classical",
+        "gradients": true,
+        "grad_max_residual": 0.06,
+        "grad_min_bands": 6,
+        "grad_min_frac": 0.00017,
+        "grad_band_max_frac": 0.15,
+        "grad_step_de": 14.0,
+        "illustrator_layers": true
+      },
+      "trace_seconds": 1.793658971786499
+    },
+    "plate-smooth": {
+      "role": "automatic PLATE output",
+      "shapes": 18,
+      "groups": 12,
+      "layer_depth": 1,
+      "anchors": 211,
+      "gradients": 0,
+      "strokes": 1,
+      "anchors_per_shape": 11.72,
+      "primitive_ratio": 0.278,
+      "unnamed_ratio": 0.0,
+      "bytes": 11394,
+      "mae": 5.757,
+      "psnr": 19.29,
+      "ssim": 0.9437,
+      "gradient_regions": {
+        "cyan_top": {
+          "profile_rmse": 142.30528070382147,
+          "curvature_rmse": 1.989113981238233
+        },
+        "cyan_bottom": {
+          "profile_rmse": 136.90166125433512,
+          "curvature_rmse": 9.784483418018262
+        },
+        "pencil_cap": {
+          "profile_rmse": 139.74240562236884,
+          "curvature_rmse": 0.21982837692101087
+        }
+      },
+      "straight_edges": {
+        "middle_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.11095610489175649,
+          "offset_px": 0.36148913219744827,
+          "peak_to_peak_px": 0.40889060439388913
+        },
+        "middle_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.28368921920129686,
+          "offset_px": -0.19002535919594266,
+          "peak_to_peak_px": 0.8087066601026436
+        },
+        "cyan_top": {
+          "coverage": 0.0,
+          "wobble_px": null,
+          "offset_px": null,
+          "peak_to_peak_px": null
+        },
+        "cyan_bottom": {
+          "coverage": 0.2,
+          "wobble_px": 0.06851326857702858,
+          "offset_px": -0.07933127803744355,
+          "peak_to_peak_px": 0.20091362126242984
+        }
+      },
+      "curve_coverage": 1.0,
+      "curve_ripple_px": 0.06287977724034016,
+      "config": {
+        "work_size": 1536,
+        "upscale": 1.0,
+        "denoise": -1,
+        "interior_noise": 0.002,
+        "max_colors": 16,
+        "color_merge": 8.0,
+        "palette": [],
+        "filter_speckle": 6,
+        "edge_threshold": 10.0,
+        "jpeg_edges": true,
+        "group_depth": 3,
+        "complete_hidden": true,
+        "bleed": 1.0,
+        "remove_background": false,
+        "simplify": 0.8,
+        "smooth": 0.8,
+        "corner_threshold": 28.0,
+        "path_precision": 2,
+        "edge_smooth": 3.0,
+        "straighten": true,
+        "strokes": true,
+        "snap_primitives": true,
+        "snap_tolerance": 0.012,
+        "snap_max_px": 1.0,
+        "rescue_detail": true,
+        "rescue_min_area": 6,
+        "name_layers": true,
+        "vlm_url": "",
+        "vlm_model": "",
+        "vlm_groups": true,
+        "segmenter": "classical",
+        "gradients": true,
+        "grad_max_residual": 0.06,
+        "grad_min_bands": 6,
+        "grad_min_frac": 0.00017,
+        "grad_band_max_frac": 0.15,
+        "grad_step_de": 14.0,
+        "illustrator_layers": true
+      },
+      "trace_seconds": 2.006085157394409
+    },
+    "plate-palette": {
+      "role": "automatic PLATE output",
+      "shapes": 99,
+      "groups": 92,
+      "layer_depth": 1,
+      "anchors": 1686,
+      "gradients": 0,
+      "strokes": 2,
+      "anchors_per_shape": 17.03,
+      "primitive_ratio": 0.0,
+      "unnamed_ratio": 0.0,
+      "bytes": 93359,
+      "mae": 1.928,
+      "psnr": 27.85,
+      "ssim": 0.9641,
+      "gradient_regions": {
+        "cyan_top": {
+          "profile_rmse": 5.545262521181996,
+          "curvature_rmse": 1.8344929233314664
+        },
+        "cyan_bottom": {
+          "profile_rmse": 17.509126485446448,
+          "curvature_rmse": 10.36257721529877
+        },
+        "pencil_cap": {
+          "profile_rmse": 2.8763279472255685,
+          "curvature_rmse": 0.21982837692101087
+        }
+      },
+      "straight_edges": {
+        "middle_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.15507533922729852,
+          "offset_px": 0.563921236066733,
+          "peak_to_peak_px": 0.916652474539319
+        },
+        "middle_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.08151720483212521,
+          "offset_px": -0.4625554692031528,
+          "peak_to_peak_px": 0.23401458725288649
+        },
+        "cyan_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.27148582366479507,
+          "offset_px": -0.4194149373138316,
+          "peak_to_peak_px": 1.4912165129556456
+        },
+        "cyan_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.33222132120657966,
+          "offset_px": 0.23293725085579808,
+          "peak_to_peak_px": 1.25110066634943
+        }
+      },
+      "curve_coverage": 1.0,
+      "curve_ripple_px": 0.10463878214447923,
+      "config": {
+        "work_size": 3072,
+        "upscale": 1.0,
+        "denoise": -1,
+        "interior_noise": 0.002,
+        "max_colors": 32,
+        "color_merge": 8.0,
+        "palette": [
+          "#ffffff",
+          "#153d64",
+          "#0e1b46",
+          "#09bff6",
+          "#12547d",
+          "#0e88ce",
+          "#08e7fb",
+          "#f2b65f",
+          "#0af9fd",
+          "#e5edcf",
+          "#2d6d93",
+          "#4abfdf",
+          "#b18864"
+        ],
+        "filter_speckle": 20,
+        "edge_threshold": 10.0,
+        "jpeg_edges": false,
+        "group_depth": 3,
+        "complete_hidden": false,
+        "bleed": 1.0,
+        "remove_background": false,
+        "simplify": 0.35,
+        "smooth": 0.7,
+        "corner_threshold": 55.0,
+        "path_precision": 2,
+        "edge_smooth": 1.0,
+        "straighten": false,
+        "strokes": true,
+        "snap_primitives": false,
+        "snap_tolerance": 0.012,
+        "snap_max_px": 0.0,
+        "rescue_detail": false,
+        "rescue_min_area": 6,
+        "name_layers": true,
+        "vlm_url": "",
+        "vlm_model": "",
+        "vlm_groups": true,
+        "segmenter": "classical",
+        "gradients": true,
+        "grad_max_residual": 0.06,
+        "grad_min_bands": 6,
+        "grad_min_frac": 0.00017,
+        "grad_band_max_frac": 0.15,
+        "grad_step_de": 14.0,
+        "illustrator_layers": true
+      },
+      "trace_seconds": 3.0295960903167725
+    },
+    "vtracer": {
+      "role": "plain VTracer control",
+      "shapes": 303,
+      "groups": 0,
+      "layer_depth": 0,
+      "anchors": 4587,
+      "gradients": 0,
+      "strokes": 0,
+      "anchors_per_shape": 15.14,
+      "primitive_ratio": 0.0,
+      "unnamed_ratio": 1.0,
+      "bytes": 167692,
+      "mae": 2.708,
+      "psnr": 28.57,
+      "ssim": 0.9694,
+      "gradient_regions": {
+        "cyan_top": {
+          "profile_rmse": 6.851982408873143,
+          "curvature_rmse": 2.0358568878938024
+        },
+        "cyan_bottom": {
+          "profile_rmse": 17.383036593613095,
+          "curvature_rmse": 5.684554845221719
+        },
+        "pencil_cap": {
+          "profile_rmse": 12.055709638506329,
+          "curvature_rmse": 0.21982837692101087
+        }
+      },
+      "straight_edges": {
+        "middle_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.06677879028169471,
+          "offset_px": 0.26314921671257707,
+          "peak_to_peak_px": 0.1928935415974138
+        },
+        "middle_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.017716142290102894,
+          "offset_px": -0.007792767209025442,
+          "peak_to_peak_px": 0.11851136851134925
+        },
+        "cyan_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.011182639646279118,
+          "offset_px": -0.17015052870738145,
+          "peak_to_peak_px": 0.08270860495434817
+        },
+        "cyan_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.19252911124778335,
+          "offset_px": -0.72179617897973,
+          "peak_to_peak_px": 0.6378423935946103
+        }
+      },
+      "curve_coverage": 1.0,
+      "curve_ripple_px": 0.06325635773800482,
+      "config": {
+        "work_size": 1536,
+        "upscale": 1.0,
+        "denoise": -1,
+        "interior_noise": 0.002,
+        "max_colors": 16,
+        "color_merge": 8.0,
+        "palette": [],
+        "filter_speckle": 6,
+        "edge_threshold": 10.0,
+        "jpeg_edges": false,
+        "group_depth": 3,
+        "complete_hidden": true,
+        "bleed": 1.0,
+        "remove_background": false,
+        "simplify": 0.8,
+        "smooth": 0.8,
+        "corner_threshold": 55.0,
+        "path_precision": 2,
+        "edge_smooth": 0.0,
+        "straighten": false,
+        "strokes": true,
+        "snap_primitives": true,
+        "snap_tolerance": 0.012,
+        "snap_max_px": 0.0,
+        "rescue_detail": false,
+        "rescue_min_area": 6,
+        "name_layers": true,
+        "vlm_url": "",
+        "vlm_model": "",
+        "vlm_groups": true,
+        "segmenter": "classical",
+        "gradients": true,
+        "grad_max_residual": 0.06,
+        "grad_min_bands": 6,
+        "grad_min_frac": 0.00017,
+        "grad_band_max_frac": 0.15,
+        "grad_step_de": 14.0,
+        "illustrator_layers": true
+      }
+    },
+    "clean-reference": {
+      "role": "independent image-specific reconstruction; not PLATE output",
+      "shapes": 51,
+      "groups": 6,
+      "layer_depth": 1,
+      "anchors": 214,
+      "gradients": 14,
+      "strokes": 13,
+      "anchors_per_shape": 4.2,
+      "primitive_ratio": 0.314,
+      "unnamed_ratio": 0.018,
+      "bytes": 13329,
+      "mae": 2.224,
+      "psnr": 26.31,
+      "ssim": 0.9568,
+      "gradient_regions": {
+        "cyan_top": {
+          "profile_rmse": 3.7499145311139133,
+          "curvature_rmse": 1.9543815567866425
+        },
+        "cyan_bottom": {
+          "profile_rmse": 10.940656438871018,
+          "curvature_rmse": 6.92038739729262
+        },
+        "pencil_cap": {
+          "profile_rmse": 1.256593644444393,
+          "curvature_rmse": 0.22046825011048607
+        }
+      },
+      "straight_edges": {
+        "middle_top": {
+          "coverage": 1.0,
+          "wobble_px": 0.0009687172829779233,
+          "offset_px": -0.45461373390565996,
+          "peak_to_peak_px": 0.0023385055574181024
+        },
+        "middle_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.001061495371787527,
+          "offset_px": -0.5326907058732786,
+          "peak_to_peak_px": 0.0022228033473083997
+        },
+        "cyan_top": {
+          "coverage": 1.0,
+          "wobble_px": 1.1368683772161603e-13,
+          "offset_px": -0.4960474308301741,
+          "peak_to_peak_px": 0.0
+        },
+        "cyan_bottom": {
+          "coverage": 1.0,
+          "wobble_px": 0.0,
+          "offset_px": -0.53125,
+          "peak_to_peak_px": 0.0
+        }
+      },
+      "curve_coverage": 1.0,
+      "curve_ripple_px": 0.06804080917165044
+    }
+  },
+  "measured_date": "2026-11-19",
+  "automatic_engine_revision": "ba69edb6a2abffed039b23de394f1ea9dcd8200c",
+  "note": "Diagnostic only. Clean reference is an independently authored, source-sampled reconstruction, not PLATE output. Gemini alternate is excluded from pixel metrics because its composition and viewBox differ."
+}

@@ -178,7 +178,7 @@ export const BOOLEAN_SPECS: Record<BooleanLever, BooleanSpec> = {
   removeBackground: {
     default: false,
     label: "Remove background",
-    hint: "Drop the full-canvas background shape.",
+    hint: "Make the background colour transparent, including holes such as letter counters. Areas of that colour with artwork on or inside them stay.",
   },
 };
 

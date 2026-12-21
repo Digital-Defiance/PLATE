@@ -1,0 +1,65 @@
+import type { FontChoice } from "./text-fit.js";
+
+const loaded = new Map<string, Promise<void>>();
+
+export function loadGoogleFace(face: FontChoice): Promise<void> {
+  const key = `${face.family}|${face.weight}|${face.style ?? "normal"}`;
+  let promise = loaded.get(key);
+  if (!promise) {
+    promise = (async () => {
+      const italic = face.style === "italic" ? 1 : 0;
+      const family = encodeURIComponent(face.family).replaceAll("%20", "+");
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = `https://fonts.googleapis.com/css2?family=${family}:ital,wght@${italic},${face.weight}&display=swap`;
+      await new Promise<void>((resolve, reject) => {
+        link.onload = () => resolve();
+        link.onerror = () => { link.remove(); reject(new Error(`Could not load ${face.family}.`)); };
+        document.head.append(link);
+      });
+      await document.fonts.load(`${italic ? "italic " : ""}${face.weight} 48px "${face.family.replaceAll('"', "")}"`);
+    })().catch(error => { loaded.delete(key); throw error; });
+    loaded.set(key, promise);
+  }
+  return promise;
+}
+
+const base64 = (buffer: ArrayBuffer) => {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+};
+
+function inRange(code: number, ranges: string) {
+  return ranges.split(",").some(part => {
+    const [lo, hi] = part.trim().replace(/^U\+/i, "").split("-");
+    const a = parseInt(lo!.replace(/\?/g, "0"), 16), b = hi ? parseInt(hi, 16) : parseInt(lo!.replace(/\?/g, "F"), 16);
+    return code >= a && code <= b;
+  });
+}
+
+/**
+ * @font-face rules for a Google font with the font files inlined, limited to the
+ * character subsets `text` uses. An SVG drawn as an image (for PNG export) can't
+ * use fonts the page loaded, so they have to travel inside it.
+ */
+export async function inlineGoogleFace(face: FontChoice, text: string): Promise<string> {
+  const italic = face.style === "italic" ? 1 : 0;
+  const family = encodeURIComponent(face.family).replaceAll("%20", "+");
+  const response = await fetch(`https://fonts.googleapis.com/css2?family=${family}:ital,wght@${italic},${face.weight}&display=swap`);
+  if (!response.ok) throw new Error(`Could not fetch ${face.family}.`);
+  const css = await response.text();
+  const codes = Array.from(text, ch => ch.codePointAt(0)!);
+  const rules: string[] = [];
+  for (const block of css.match(/@font-face\s*\{[^}]*\}/g) ?? []) {
+    const range = /unicode-range:\s*([^;]+);/.exec(block)?.[1];
+    if (range && !codes.some(code => inRange(code, range))) continue;
+    const url = /url\((https:[^)]+)\)/.exec(block)?.[1];
+    if (!url) continue;
+    const file = await fetch(url);
+    if (!file.ok) continue;
+    rules.push(block.replace(/src:[^;]+;/, `src: url(data:font/woff2;base64,${base64(await file.arrayBuffer())}) format("woff2");`));
+  }
+  return rules.join("\n");
+}

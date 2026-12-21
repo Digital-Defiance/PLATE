@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Pencil Body Gradient -->
+    <linearGradient id="pencilGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1f44" />
+      <stop offset="55%" stop-color="#0a2e66" />
+      <stop offset="100%" stop-color="#0088cc" />
+    </linearGradient>
+
+    <!-- Eraser Gradient -->
+    <linearGradient id="eraserGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22e1ff" />
+      <stop offset="100%" stop-color="#0077ff" />
+    </linearGradient>
+
+    <!-- Tip Wood & Spark Gradient -->
+    <linearGradient id="tipGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff8c00" />
+      <stop offset="100%" stop-color="#ffd000" />
+    </linearGradient>
+
+    <!-- Chain & Cloud Cyan-Blue Gradient -->
+    <linearGradient id="techGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00b4ff" />
+      <stop offset="50%" stop-color="#0b2545" />
+      <stop offset="100%" stop-color="#00d2ff" />
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle Background (transparent by default; uncomment rect below for white canvas) -->
+  <!-- <rect width="512" height="512" fill="#ffffff" /> -->
+
+  <!-- ================= CHAIN LINKS (BrightChain) ================= -->
+  <g fill="none" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left Link -->
+    <rect x="168" y="290" width="84" height="44" rx="22" stroke="#00a8ff" />
+    <!-- Middle Link -->
+    <rect x="228" y="290" width="84" height="44" rx="22" stroke="#0b2545" />
+    <!-- Right Link -->
+    <rect x="288" y="290" width="84" height="44" rx="22" stroke="#00c6ff" />
+    <!-- Interlocking Crossbars -->
+    <line x1="218" y1="312" x2="262" y2="312" stroke="#0b2545" stroke-width="16" />
+    <line x1="278" y1="312" x2="322" y2="312" stroke="#00a8ff" stroke-width="16" />
+  </g>
+
+  <!-- ================= CLOUD & GIT NODES (GitHub / Edge) ================= -->
+  <g fill="none" stroke="#0b3b66" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Cloud Outline -->
+    <path d="M 355 245 
+             C 332 245, 320 225, 330 205 
+             C 332 180, 355 162, 382 165 
+             C 405 168, 422 186, 422 208 
+             C 438 212, 446 228, 438 242 
+             C 433 248, 424 250, 414 250" stroke="url(#eraserGrad)" stroke-width="11" />
+
+    <!-- Branching Circuit / Commit Lines -->
+    <!-- Branch up into cloud -->
+    <path d="M 352 312 L 372 312 Q 388 312 388 296 L 388 232" />
+    <!-- Straight branch -->
+    <line x1="352" y1="312" x2="452" y2="312" />
+    <!-- Upper-right branch -->
+    <path d="M 385 312 Q 402 312 414 298 L 428 282" />
+    <!-- Lower-right branch -->
+    <path d="M 352 312 Q 375 312 385 335 L 395 362" />
+  </g>
+
+  <!-- Glowing Nodes -->
+  <g stroke="#0b2545" stroke-width="4">
+    <!-- Cloud nodes -->
+    <circle cx="342" cy="238" r="8" fill="#00e5ff" />
+    <circle cx="388" cy="226" r="8" fill="#00e5ff" />
+    <circle cx="412" cy="248" r="8" fill="#00a8ff" />
+    <!-- Git / Edge branch nodes -->
+    <circle cx="430" cy="280" r="8" fill="#00e5ff" />
+    <circle cx="456" cy="312" r="8" fill="#ffaa00" />
+    <circle cx="397" cy="366" r="8" fill="#0088ff" />
+  </g>
+
+  <!-- ================= ANGLED PENCIL (EmDash + Bright) ================= -->
+  <g transform="translate(155, 245) rotate(36)">
+    <!-- Eraser -->
+    <path d="M -26 -140 L 26 -140 Q 30 -140 30 -132 L 30 -106 L -30 -106 L -30 -132 Q -30 -140 -26 -140 Z" fill="url(#eraserGrad)" />
+    <!-- Ferrule Band -->
+    <rect x="-30" y="-106" width="60" height="12" fill="#38f2ff" />
+    <!-- Pencil Body -->
+    <rect x="-30" y="-94" width="60" height="185" fill="url(#pencilGrad)" />
+    <!-- Bright Highlight Stripe -->
+    <rect x="-14" y="-94" width="7" height="185" rx="3.5" fill="#22e1ff" opacity="0.85" />
+    <!-- Wood Cone -->
+    <polygon points="-30,91 30,91 0,152" fill="url(#tipGrad)" />
+    <!-- Graphite Tip -->
+    <polygon points="-10,132 10,132 0,152" fill="#0b1f44" />
+  </g>
+
+  <!-- ================= SPARKS AT PENCIL TIP ================= -->
+  <g fill="#ffaa00">
+    <!-- 4-point star sparkles -->
+    <path d="M 56 325 L 59 334 L 68 337 L 59 340 L 56 349 L 53 340 L 44 337 L 53 334 Z" />
+    <path d="M 108 368 L 110 375 L 117 377 L 110 379 L 108 386 L 106 379 L 99 377 L 106 375 Z" />
+    <!-- Motion rays -->
+    <line x1="42" y1="364" x2="26" y2="366" stroke="#ffaa00" stroke-width="5" stroke-linecap="round" />
+    <line x1="48" y1="384" x2="34" y2="394" stroke="#ffaa00" stroke-width="5" stroke-linecap="round" />
+    <line x1="68" y1="396" x2="62" y2="412" stroke="#ffaa00" stroke-width="5" stroke-linecap="round" />
+    <line x1="88" y1="395" x2="88" y2="410" stroke="#ffaa00" stroke-width="5" stroke-linecap="round" />
+  </g>
+</svg>

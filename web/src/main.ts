@@ -39,9 +39,13 @@ import { validateFile } from "./intake.js";
 import type { FileLike } from "./intake.js";
 import { mountShellLinks } from "./links.js";
 import { Preview } from "./preview.js";
+import { TextEditor } from "./text-editor.js";
 import type { ConvertResult, ProgressUpdate } from "./protocol.js";
 import { SettingsPanel } from "./settings.js";
 import { DownloadControl } from "./download.js";
+import { PngDownload } from "./png-export.js";
+import { setupBackdrop } from "./backdrop.js";
+import type { FontSources } from "./png-export.js";
 import type { DocumentLike as DownloadControlDoc } from "./download.js";
 import { mountMessageArea } from "./warnings.js";
 
@@ -132,6 +136,11 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   const download = new DownloadControl(
     doc as unknown as DownloadControlDoc,
   );
+  // Download PNG sits beside Download SVG; live text keeps the fonts chosen in the editor.
+  let fontSources = (): FontSources => ({ uploaded: null, google: new Set() });
+  const png = new PngDownload(doc, () => fontSources());
+  // View-only background behind the previews, for judging transparent artwork.
+  const disposeBackdrop = setupBackdrop(doc);
 
   const client = options.createClient ? options.createClient() : new PlateClient();
 
@@ -150,6 +159,19 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   let longRunTimer: ReturnType<typeof setTimeout> | undefined;
   const resultPanel = doc.getElementById("result");
   const previewStatus = doc.getElementById("preview-status");
+  const editorHost = doc.getElementById("text-editor");
+  let resultFilename = "";
+  const editor = editorHost ? new TextEditor(editorHost, (result, edited) => {
+    lastResult = result;
+    preview.renderArtwork(result);
+    download.setResult(result, resultFilename);
+    png.setResult(result, resultFilename);
+    if (settingsHost) settingsHost.inert = edited;
+    if (previewStatus) previewStatus.textContent = edited
+      ? "Text edits are ready to download. Undo the text edits to adjust conversion settings."
+      : "Preview ready. Download your layered SVG, or adjust the settings to update it.";
+  }) : null;
+  if (editor) fontSources = () => editor.fontSources();
 
   /* -- progress bar (driven by the worker's staged events) ----------------- */
   const setProgress = (stage: ProgressUpdate["stage"], pct: number): void => {
@@ -170,7 +192,10 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
     getConfig: () => settings.toConfig(),
     onInvalidate: () => {
       lastResult = null;
+      editor?.reset(null);
+      if (settingsHost) settingsHost.inert = false;
       download.reset();
+      png.reset();
       resultPanel?.setAttribute("aria-busy", "true");
       if (previewStatus) previewStatus.textContent = "Updating your SVG preview…";
     },
@@ -192,8 +217,11 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
     },
     onResult: (result, source) => {
       lastResult = result;
+      resultFilename = source.filename;
       preview.render(result, { imageBytes: source.imageBytes, filename: source.filename });
+      editor?.reset(result);
       download.setResult(result, source.filename);
+      png.setResult(result, source.filename);
       messages.showResultWarnings(result);
       resultPanel?.setAttribute("aria-busy", "false");
       if (previewStatus) previewStatus.textContent = "Preview ready. Download your layered SVG, or adjust the settings to update it.";
@@ -311,7 +339,10 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       exampleButton?.removeEventListener("click", onExampleClick);
       chooseImageButton?.removeEventListener("click", onClick);
       preview.dispose();
+      editor?.dispose();
       download.dispose();
+      png.dispose();
+      disposeBackdrop();
       client.dispose();
     },
   };

@@ -51,7 +51,7 @@ def _build_palette(px: np.ndarray, cfg: Config) -> np.ndarray:
         pal.append(c)
         pal_lab.append(l)
     if len(pal) <= cfg.max_colors:
-        return np.array(pal, np.uint8)
+        return _recover_scattered(np.array(pal, np.uint8), px, cfg)
     # Many genuinely FLAT colours (a swatch chart, mosaic, pixel art) are not a photo:
     # k-means would merge distinct swatches into averaged blobs. The kept colours
     # already explain >=99% of flat pixels exactly (photo noise/ramps never do), so
@@ -66,6 +66,50 @@ def _build_palette(px: np.ndarray, cfg: Config) -> np.ndarray:
     _, _, centers = cv2.kmeans(data, cfg.max_colors, None, crit, 3, cv2.KMEANS_PP_CENTERS)
     rgb = cv2.cvtColor(centers.reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_LAB2RGB).reshape(-1, 3)
     return np.clip(np.round(rgb * 255), 0, 255).astype(np.uint8)
+
+
+def _recover_scattered(pal: np.ndarray, px: np.ndarray, cfg: Config) -> np.ndarray:
+    """Add solid colours that JPEG noise scattered below the repeat threshold.
+
+    The automatic palette admits a colour only when one exact RGB value repeats in
+    at least 0.04% of flat pixels. JPEG noise spreads a small solid area (a red flame
+    beside a large white background) over hundreds of near-identical values, none of
+    which repeats that often, so the colour vanished and the area took a neighbour's
+    colour. Recover such colours from the flat pixels the palette leaves unexplained
+    (more than twice ``color_merge`` from every palette colour): a cluster with the
+    mass of one admitted colour that is compact, most of it within ``color_merge`` of
+    its centre. A smooth ramp spreads evenly instead and is left to the gradient stage.
+    """
+    if len(pal) >= cfg.max_colors or not len(px):
+        return pal
+    need = max(2, int(0.0004 * len(px)))
+    lab = _lab(px.reshape(-1, 1, 3)).reshape(-1, 3)
+    pal = [c for c in pal]
+    while len(pal) < cfg.max_colors:
+        plab = _lab(np.array(pal, np.uint8).reshape(-1, 1, 3)).reshape(-1, 3)
+        dist, _ = cKDTree(plab).query(lab)
+        unexplained = dist > 2 * cfg.color_merge
+        if unexplained.sum() < need:
+            break
+        rest, rest_rgb = lab[unexplained], px[unexplained]
+        bins = np.floor(rest / cfg.color_merge).astype(np.int32)
+        _, inverse, counts = np.unique(bins, axis=0, return_inverse=True, return_counts=True)
+        inverse = inverse.ravel()
+        added = False
+        for k in np.argsort(-counts)[:8]:
+            centre = np.median(rest[inverse == k], axis=0)
+            spread = np.linalg.norm(rest - centre, axis=1)
+            near = spread <= 2 * cfg.color_merge
+            if near.sum() < need:
+                continue
+            if (spread <= cfg.color_merge).sum() < 0.7 * near.sum():
+                continue  # spread out like a ramp, not one noisy colour
+            pal.append(np.rint(np.median(rest_rgb[near], axis=0)).astype(np.uint8))
+            added = True
+            break
+        if not added:
+            break
+    return np.array(pal, np.uint8)
 
 
 def _fill_unknown(labels: np.ndarray, unknown: np.ndarray) -> np.ndarray:

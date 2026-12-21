@@ -59,3 +59,28 @@ modules — `PlateClient` + `intake` + `settings` + `preview` + `download` +
 a working page to smoke-test. It adds no conversion logic (Property 1: thin
 shell); all heavy work stays in the Web Worker. The deploy build (`build.ts`)
 bundles it as `main.js` alongside `client.js` and `worker.js`.
+
+## Editable text smoke test
+
+Build the website and place the PLATE wheel in `web/dist`, as in the deploy
+workflow. From `web/`, run `npm run smoke:text`. Chromium uploads a generated
+sample and checks same-origin OCR, font fitting, correction before and after
+outline replacement, two editable SVG text runs, a curved baseline, download
+and undo. Set `PLATE_TEXT_FONT` to a local font path to also check embedding.
+
+`npm run smoke:curve` uses the real Lantern logo
+(`samples/fixtures/lantern_voting/source.jpeg`): it draws a plain box around the
+arched `LANTERN`, then checks that the curve is detected, the line reads
+`LANTERN`, the fitted text overlaps the original and the saved SVG has text on a
+circular path. Set `PLATE_CURVE_SCREENSHOT=/path/shot.png` to save screenshots.
+
+`npm run smoke:lines` converts the Lantern logo with its background made
+transparent. It checks that PLATE finds and reads `LANTERN` and `VOTING LIBRARY`
+by itself, that clicking a found line fits and identifies it from its letters
+only (no outlines from the lantern are selected), that **Keep this line** moves
+on to the next line, and that a loose hand-drawn box taking in the lantern's base
+still reads `VOTING LIBRARY` and fits only the letters. It also downloads a 2× PNG of
+the result (2048 × 2048, transparent background, live text in its chosen fonts). Set
+`PLATE_LINES_SCREENSHOT=/path/shot.png` to save screenshots. With a FontID model
+in the build, these tests also run identification; the test servers must serve
+`.mjs` as JavaScript and `.wasm` as `application/wasm` for its runtime to load.

@@ -249,13 +249,31 @@
 
       .result[data-ready="true"] {
         display: grid;
-        grid-template-columns: 1fr 1fr 260px;
+        grid-template-columns: minmax(0, 1.35fr) minmax(280px, .75fr);
+        align-items: start;
       }
 
-      @media (max-width: 900px) {
-        .result[data-ready="true"] {
-          grid-template-columns: 1fr;
-        }
+      .result-previews { display: grid; gap: 1rem; min-width: 0; }
+      .result-previews .pane { min-width: 0; }
+      .result-previews .preview-body { min-height: 160px; }
+      @media (min-width: 1100px) {
+        .result[data-ready="true"] { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px) minmax(0, 1fr); }
+        .result-previews { display: contents; }
+        .result-previews .pane:first-child { grid-column: 1; grid-row: 1; }
+        .result-previews .pane:last-child { grid-column: 3; grid-row: 1; }
+        .text-editor { grid-column: 2; grid-row: 1; }
+      }
+      @media (max-width: 680px) {
+        .result[data-ready="true"] { grid-template-columns: minmax(0, 1fr); }
+        .result-previews { display: contents; }
+        .result-previews .pane:first-child { order: 0; }
+        .result-previews .pane:first-child .preview-body { min-height: 0; padding: .5rem; }
+        .result-previews .pane:first-child img { max-height: 30vh; }
+        .text-editor { order: 1; }
+        .result-previews .pane:last-child { order: 2; }
+        .layers { order: 3; }
+        .text-editor > details { padding: .65rem; }
+        .text-editor .text-step { margin: .55rem 0; }
       }
 
       .pane {
@@ -291,6 +309,65 @@
           linear-gradient(-45deg, transparent 75%, #202633 75%);
         background-size: 20px 20px;
         background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      }
+
+      /* A chosen preview background replaces the checkerboard (view only). */
+      .result[data-backdrop] .preview-body {
+        background-image: none;
+        background-color: var(--backdrop);
+      }
+
+      .preview-backdrop {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        margin: 0 0 0.6rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .preview-backdrop .swatch {
+        width: 1.7rem;
+        height: 1.7rem;
+        padding: 0;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        cursor: pointer;
+      }
+
+      .preview-backdrop .swatch[aria-pressed="true"],
+      .preview-backdrop .swatch-custom[data-active] input {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .preview-backdrop .swatch-checker {
+        background-color: #10141c;
+        background-image:
+          linear-gradient(45deg, #3a4253 25%, transparent 25%),
+          linear-gradient(-45deg, #3a4253 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #3a4253 75%),
+          linear-gradient(-45deg, transparent 75%, #3a4253 75%);
+        background-size: 10px 10px;
+        background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+      }
+
+      .preview-backdrop .swatch-custom {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        cursor: pointer;
+      }
+
+      .preview-backdrop .swatch-custom input {
+        width: 1.9rem;
+        height: 1.7rem;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: none;
+        cursor: pointer;
       }
 
       /* images/svg render at native aspect ratio, never distorted */
@@ -356,6 +433,47 @@
       .layer-children > .layer-branch { padding: 0; }
       .layer-children .layer-summary { padding: .35rem .3rem; }
 
+      #source-preview { position: relative; }
+      #source-preview[data-text-select] img { cursor: crosshair; touch-action: none; }
+      #source-preview .text-overlay { position: absolute; max-width: none; max-height: none; pointer-events: none; }
+      #svg-preview [data-text-selected] { filter: drop-shadow(0 0 2px #56c2ff) drop-shadow(0 0 2px #56c2ff); }
+      .text-editor { margin-top: 0; }
+      .text-editor > details { padding: .85rem; }
+      .text-editor .text-grid { grid-template-columns: 1fr; }
+      .text-editor .text-row { gap: .4rem; }
+      .text-editor .text-row button { flex-grow: 1; }
+      .text-editor .text-step { display: grid; gap: .35rem; margin: .8rem 0; }
+      .text-editor .text-step > strong { font-size: .9rem; }
+      .text-editor .text-step p { margin: 0; font-size: .8rem; }
+      .text-editor [data-font-results] { display: grid; grid-template-columns: 1fr 1fr; }
+      .text-editor [data-font-results] button { overflow-wrap: anywhere; text-align: left; }
+      .layers { grid-column: 1 / -1; }
+      .layers > summary { cursor: pointer; padding: .65rem .8rem; color: var(--muted); font-weight: 650; }
+      .layers:not([open]) { display: block; }
+      .layers[open] .layer-list { padding: .5rem; }
+      .text-editor[hidden] { display: none; }
+      .text-editor details { padding: .8rem 1rem; }
+      .text-editor summary { cursor: pointer; font-weight: 650; }
+      .text-editor p { margin: .5rem 0; color: var(--muted); }
+      .text-editor .text-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .65rem 1rem; margin: .65rem 0; }
+      .text-editor label { min-width: 0; display: grid; gap: .2rem; color: var(--muted); }
+      .text-editor input:not([type=checkbox]), .text-editor select { width: 100%; min-height: 2.1rem; font: inherit; }
+      .text-editor input:not([type=checkbox],[type=range],[type=file]), .text-editor select {
+        color: var(--text); background: var(--panel-2); border: 1px solid #435367; border-radius: 6px; padding: .2rem .45rem;
+      }
+      .text-editor .text-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .65rem 0; }
+      .text-editor .text-row label { display: inline-flex; align-items: center; }
+      .text-editor button {
+        font: inherit; padding: .35rem .7rem; cursor: pointer; color: var(--text);
+        background: var(--panel-2); border: 1px solid #435367; border-radius: 6px;
+      }
+      .text-editor button:disabled { cursor: default; opacity: .45; }
+      .text-editor details.text-adjust { padding: .25rem 0; }
+      #settings-host[inert] { opacity: .6; }
+      .text-editor .apply-text:not(:disabled) { color: #0f1115; background: var(--accent); border-color: var(--accent); }
+      .text-editor a { color: var(--accent); }
+      .text-editor [role=status] { min-height: 1.5em; }
+
       /* Download control ------------------------------------------------- */
       .download-row {
         display: none;
@@ -364,6 +482,27 @@
 
       .download-row[data-ready="true"] {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+      }
+
+      .download-row .png-size {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: var(--muted);
+      }
+
+      .download-row .png-size select {
+        font: inherit;
+        min-height: 2.3rem;
+      }
+
+      .download-button.secondary {
+        background: transparent;
+        color: var(--accent);
+        border-color: var(--accent);
       }
 
       .download-button {
@@ -573,6 +712,15 @@
 
       <!-- Result: source | SVG preview + layer list, shown once a result arrives. -->
       <section class="result" id="result" data-ready="false">
+        <div class="preview-backdrop" id="preview-backdrop" role="group" aria-label="Preview background">
+          <span>Preview background</span>
+          <button type="button" class="swatch swatch-checker" data-backdrop="checker" aria-pressed="true" title="Checkerboard"><span class="sr-only">Checkerboard</span></button>
+          <button type="button" class="swatch" data-backdrop="#ffffff" aria-pressed="false" title="White" style="background:#ffffff"><span class="sr-only">White</span></button>
+          <button type="button" class="swatch" data-backdrop="#808080" aria-pressed="false" title="Grey" style="background:#808080"><span class="sr-only">Grey</span></button>
+          <button type="button" class="swatch" data-backdrop="#000000" aria-pressed="false" title="Black" style="background:#000000"><span class="sr-only">Black</span></button>
+          <label class="swatch-custom" title="Any colour">Colour <input type="color" id="backdrop-colour" value="#1d3557" /></label>
+        </div>
+        <div class="result-previews">
         <div class="pane">
           <h2>Source</h2>
           <div class="preview-body" id="source-preview"></div>
@@ -583,14 +731,97 @@
           <div class="preview-body" id="svg-preview"></div>
         </div>
 
-        <div class="pane layers">
-          <h2>Layers &amp; objects</h2>
+        </div>
+
+      <div class="pane text-editor" id="text-editor" hidden>
+        <details open>
+          <summary>Edit lettering</summary>
+          <p>Select a line in your image to read it automatically. Correct the words, choose a font, then replace the outlines with editable text.</p>
+          <div class="text-step">
+          <strong>1. Select a line</strong>
+          <p>PLATE marks the lines of lettering it finds in Source with dashed boxes. Click one, or draw a box around a line it missed. Everything is read on your device.</p>
+            <button type="button" data-text="select">Draw a box around a line</button>
+          </div>
+          <div class="text-step">
+          <strong>2. Check the text</strong>
+          <div class="text-grid">
+            <label>Text <input data-text="words" type="text" maxlength="140" autocomplete="off" placeholder="Type or correct the lettering" /></label>
+          </div>
+          <button type="button" data-text="ocr" disabled>Read again (English)</button>
+          </div>
+          <div class="text-step">
+          <strong>3. Choose a font</strong>
+          <button type="button" data-text="suggest" disabled>Identify font</button>
+          <div class="text-row" data-font-results aria-label="Font suggestions"></div>
+          <div class="text-grid">
+            <label>Available fonts <select data-text="font-picker"><option value="">Choose a font</option></select></label>
+            <label>Font family <input data-text="family" type="text" list="google-font-families" value="Arial" maxlength="90" autocomplete="off" /></label>
+            <datalist id="google-font-families"></datalist>
+            <label>Weight <select data-text="weight"><option value="100">Thin</option><option value="200">Extra light</option><option value="300">Light</option><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semi bold</option><option value="700">Bold</option><option value="800">Extra bold</option><option value="900">Black</option></select></label>
+            <label>Style <select data-text="font-style"><option value="normal">Normal</option><option value="italic">Italic</option></select></label>
+          </div>
+          <p>PLATE searches Google Fonts after reading the selection. Type a Google Font name to load it, or upload your own font below.</p>
+          <details class="text-adjust">
+            <summary>Use your own font</summary>
+            <label>Upload a font (WOFF, WOFF2, TTF, OTF)
+              <input data-text="font-file" type="file" accept=".woff2,.woff,.ttf,.otf" />
+            </label>
+            <p>Maximum file size 12 MB.</p>
+            <label><input data-text="embed" type="checkbox" disabled /> Embed uploaded font</label>
+          </details>
+          <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Browse open fonts</a>
+          </div>
+          <div class="text-step">
+          <strong>4. Keep it</strong>
+          <p>Keeping a line replaces its outlines with editable text and moves on to the next line.</p>
+            <button class="apply-text" type="button" data-text="apply" disabled>Keep this line</button>
+            <div class="text-row">
+              <span data-text-count>0 outlines selected</span>
+              <button type="button" data-text="fit" disabled>Fit to original</button>
+              <button type="button" data-text="undo" disabled>Undo text edit</button>
+            </div>
+          </div>
+          <details class="text-adjust">
+            <summary>Adjust placement and spacing</summary>
+            <div class="text-grid">
+              <label>Curve radius <input data-text="curve" type="number" step="1" value="0" title="0 is straight. Positive arches over the top; negative curves along the bottom." /></label>
+              <input data-text="arc" type="hidden" value="" />
+              <label>Size <input data-text="size" type="number" min="1" max="8192" step=".1" value="24" /></label>
+              <label>Start X <input data-text="x" type="number" step=".1" value="0" /></label>
+              <label>Baseline Y <input data-text="baseline" type="number" step=".1" value="0" /></label>
+              <label>Tracking <input data-text="tracking" type="number" step=".1" value="0" /></label>
+              <label>Character offsets <input data-text="spacing" type="text" placeholder="0, -1, 0.5" autocomplete="off" /></label>
+              <label>Text colour <input data-text="colour" type="color" value="#182741" /></label>
+              <label>Source overlay <input data-text="overlay" type="range" min="0" max="100" value="72" /></label>
+            </div>
+          </details>
+          <p>Click outlines in the SVG preview to adjust the replacement selection. Curved lines are detected automatically; to straighten one or change its curve, set Curve radius in the placement controls (0 is straight, negative curves along the bottom).</p>
+          <div class="text-row" data-text-runs aria-label="Edit existing text"></div>
+          <p role="status" aria-live="polite"></p>
+        </details>
+      </div>
+
+
+        <details class="pane layers">
+          <summary>Layers &amp; objects</summary>
           <p class="layer-hint">Expand groups to inspect their objects. Paint order: bottom to top.</p>
           <ul class="layer-list" id="layer-list"></ul>
-        </div>
+        </details>
       </section>
 
+
       <div class="download-row" id="download-row" data-ready="false">
+        <label class="png-size">PNG size
+          <select id="png-scale">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+        <button class="download-button secondary" id="download-png" type="button" disabled>
+          Download PNG
+          <span class="sr-only">(saves as &lt;name&gt;.png)</span>
+        </button>
         <button class="download-button" id="download-button" type="button" disabled>
           Download SVG
           <span class="sr-only">(saves as &lt;name&gt;.svg)</span>
