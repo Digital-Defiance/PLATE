@@ -316,4 +316,4 @@ and `.ai` copies. All eight currently pass. To run the full 24-image corpus, app
 Full usage and remaining checks: `docs/illustrator-checklist.md`.
 
 `AGENTS.md` (agent handoff) · `ROADMAP.md` · `STATUS.md` · `docs/BAKEOFF.md` · `docs/SPEC.md` ·
-`docs/METRICS.md` · `docs/illustrator-checklist.md`
+`docs/METRICS.md` · `docs/illustrator-checklist.md` · [`docs/LEGAL.md`](docs/LEGAL.md) (font data)
