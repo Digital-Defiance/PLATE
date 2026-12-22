@@ -443,6 +443,22 @@
       .text-editor .text-row { gap: .4rem; }
       .text-editor .text-row button { flex-grow: 1; }
       .text-editor .text-step { display: grid; gap: .35rem; margin: .8rem 0; }
+      .reconstruction-review { display: grid; gap: .65rem; margin: 1rem 0; padding: .85rem; border: 1px solid var(--border); border-radius: .6rem; }
+      .reconstruction-review[hidden] { display: none; }
+      .reconstruction-stage { position: relative; width: 100%; max-width: 100%; overflow: hidden; background: white; }
+      .reconstruction-stage > img { display: block; width: 100%; height: 100%; object-fit: fill; }
+      .reconstruction-svg { position: absolute; inset: 0; pointer-events: none; }
+      .reconstruction-review input[type="range"] { width: 100%; }
+      .text-editor .reconstruction-review label { display: flex; align-items: center; gap: .45rem; }
+      .reconstruction-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; margin-block: .35rem; }
+      .letter-correction { border: 1px solid var(--border); border-radius: .5rem; padding: .65rem; display: grid; gap: .5rem; }
+      .letter-correction[hidden] { display: none; }
+      [data-letter-choices] { display: flex; flex-wrap: wrap; gap: .25rem; }
+      [data-letter-choices] button[aria-pressed="true"] { outline: 2px solid var(--accent, #58baff); }
+      .text-editor .reconstruction-review input[type="range"] { flex: 1; min-width: 0; width: auto; }
+      .reconstruction-dialog { width: min(90vw, 850px); max-height: 90vh; overflow: auto; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+      .reconstruction-dialog::backdrop { background: #0009; }
+      .reconstruction-dialog .reconstruction-stage { width: min(100%, calc(60vh * var(--image-ratio, 1))); margin-inline: auto; }
       .text-editor .text-step > strong { font-size: .9rem; }
       .text-editor .text-step p { margin: 0; font-size: .8rem; }
       .text-editor [data-font-results] { display: grid; grid-template-columns: 1fr 1fr; }
@@ -635,6 +651,7 @@
       <span class="brand">PLATE</span>
       <span class="beta-badge" id="beta-badge">beta</span>
       <span class="tagline">raster &rarr; layered SVG, converted on your device</span>
+      <a href="./substitutions.html">Font finder</a>
       <!--
         Power-user links container (Req 13.4/13.5). Owner-gated: web/src/links.ts
         renders a CLI batch-work link and an LM Studio naming link here only when
@@ -737,9 +754,45 @@
         <details open>
           <summary>Edit lettering</summary>
           <p>Select a line in your image to read it automatically. Correct the words, choose a font, then replace the outlines with editable text.</p>
+          <p data-reconstruction-progress aria-live="polite" hidden></p>
+          <section class="reconstruction-review" data-reconstruction-review hidden aria-label="Review automatic text reconstruction">
+            <strong>Review reconstructed text</strong>
+            <p>Compare the source with the proposed SVG. Uncertain fits stay as outlines until you select them. Preview a line to try another font or adjust individual letters. Google font files may be downloaded for fitting. Your image stays on this device.</p>
+            <div class="reconstruction-stage">
+              <img data-reconstruction-source alt="Original image for comparison" />
+              <div class="reconstruction-svg" data-reconstruction-svg aria-hidden="true"></div>
+            </div>
+            <label>Source / proposed <input data-text="compare" type="range" min="0" max="100" value="50" /></label>
+            <button type="button" data-text="expand-review">Expand comparison</button>
+            <div data-reconstruction-lines></div>
+            <section class="letter-correction" data-letter-correction hidden aria-label="Adjust a text proposal">
+              <strong data-correction-title></strong>
+              <p>Changes are previewed here. Include this text when it looks right.</p>
+              <label>Fitted font <select data-text="correction-font"></select></label>
+              <div data-letter-choices aria-label="Choose a character"></div>
+              <p data-correction-hint></p>
+              <div class="text-row">
+                <button type="button" data-text="letter-left">Nudge left</button>
+                <button type="button" data-text="letter-right">Nudge right</button>
+                <button type="button" data-text="letter-reset">Reset spacing</button>
+              </div>
+              <div class="text-row">
+                <button type="button" data-text="use-corrected">Include this text</button>
+                <button type="button" data-text="close-correction">Close adjustment</button>
+              </div>
+            </section>
+            <div class="text-row">
+              <button type="button" data-text="select-all-proposals">Select all lines</button>
+              <button type="button" data-text="accept-proposals">Apply selected text</button>
+            </div>
+          </section>
+          <dialog class="reconstruction-dialog" data-review-dialog aria-label="Expanded text comparison">
+            <button type="button" data-text="close-review">Close comparison</button>
+          </dialog>
           <div class="text-step">
           <strong>1. Select a line</strong>
-          <p>PLATE marks the lines of lettering it finds in Source with dashed boxes. Click one, or draw a box around a line it missed. Everything is read on your device.</p>
+          <p>PLATE finds lettering and suggests fonts on your device. Review a line below, click its box in Source, or draw a box around a line it missed.</p>
+            <div class="text-row" data-found-proposals aria-label="Detected lettering"></div>
             <button type="button" data-text="select">Draw a box around a line</button>
           </div>
           <div class="text-step">
@@ -760,6 +813,7 @@
             <label>Weight <select data-text="weight"><option value="100">Thin</option><option value="200">Extra light</option><option value="300">Light</option><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semi bold</option><option value="700">Bold</option><option value="800">Extra bold</option><option value="900">Black</option></select></label>
             <label>Style <select data-text="font-style"><option value="normal">Normal</option><option value="italic">Italic</option></select></label>
           </div>
+          <button type="button" data-text="substitutions">Compare measured substitutes ↗</button>
           <p>PLATE searches Google Fonts after reading the selection. Type a Google Font name to load it, or upload your own font below.</p>
           <details class="text-adjust">
             <summary>Use your own font</summary>
@@ -797,7 +851,7 @@
           </details>
           <p>Click outlines in the SVG preview to adjust the replacement selection. Curved lines are detected automatically; to straighten one or change its curve, set Curve radius in the placement controls (0 is straight, negative curves along the bottom).</p>
           <div class="text-row" data-text-runs aria-label="Edit existing text"></div>
-          <p role="status" aria-live="polite"></p>
+          <p data-text-status role="status" aria-live="polite"></p>
         </details>
       </div>
 

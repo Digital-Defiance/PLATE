@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Typography substitution review</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#20252b;background:#f6f7f9}
+h1{font-size:1.7rem}button,textarea{font:inherit}button{padding:.55rem .9rem;cursor:pointer;border:1px solid #9ba7b4;border-radius:6px;background:white}
+button[aria-pressed=true]{background:#174b91;color:white} .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+article{background:white;border:1px solid #ccd2da;padding:12px;border-radius:9px;min-width:0}
+img{width:100%;height:100px;object-fit:contain;background:white} .reference{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:1rem 0}textarea{width:100%;min-height:55px;box-sizing:border-box}
+small{color:#52606e} @media(max-width:600px){.grid{grid-template-columns:1fr}.reference{grid-template-columns:1fr}}
+</style>
+<h1>Typography substitution review</h1>
+<p>Compare each candidate with the reference lettering. Choose the one that best preserves its appearance across both wordings. Font names and scores are hidden.</p>
+<nav><button id="prev">Previous</button><strong id="progress"></strong><button id="next">Next</button><button id="export">Export votes</button></nav>
+<div id="reference" class="reference"></div>
+<h2>Candidates</h2><div id="candidates" class="grid"></div>
+<nav id="choices"></nav><label>Notes<textarea id="notes" placeholder="Optional observations"></textarea></label>
+<small>Votes are saved in this browser when storage is available. Export before closing.</small>
+<script>
+const data=__DATA__, key='blind-typography-'+data.packet, votes={}; let index=0;
+try{Object.assign(votes,JSON.parse(localStorage.getItem(key)||'{}'))}catch(e){}
+const el=id=>document.getElementById(id);
+function save(){try{localStorage.setItem(key,JSON.stringify(votes))}catch(e){}}
+function image(id,name){const i=document.createElement('img');i.src='images/'+id+'/'+name+'.png';i.alt=name;return i}
+function panel(title,id,names){const a=document.createElement('article'),h=document.createElement('strong');h.textContent=title;a.append(h,...names.map(n=>image(id,n)));return a}
+function render(){
+ const c=data.cards[index],v=votes[c.id]||{};
+ el('progress').textContent=(index+1)+' / '+data.cards.length+' · '+Object.keys(votes).filter(k=>votes[k].choice).length+' voted';
+ el('reference').replaceChildren(panel('Original · '+c.original,c.id,['source']),panel('Rewrite reference · '+c.rewrite,c.id,['reference']));
+ el('candidates').replaceChildren(...['A','B','C'].map(l=>panel('Candidate '+l,c.id,[l+'-original',l+'-rewrite'])));
+ el('choices').replaceChildren(...['A','B','C','none','skip'].map(choice=>{const b=document.createElement('button');b.textContent=choice==='none'?'None suitable':choice==='skip'?'Skip':'Choose '+choice;b.setAttribute('aria-pressed',String(v.choice===choice));b.onclick=()=>{votes[c.id]={...votes[c.id],choice};save();render()};return b}));
+ el('notes').value=v.notes||'';el('prev').disabled=index===0;el('next').disabled=index===data.cards.length-1;
+}
+el('notes').oninput=()=>{const id=data.cards[index].id;votes[id]={...votes[id],notes:el('notes').value};save()};
+el('prev').onclick=()=>{if(index>0){index--;render()}};
+el('next').onclick=()=>{if(index<data.cards.length-1){index++;render()}};
+el('export').onclick=()=>{const rows=Object.entries(votes).filter(([id,v])=>v.choice).map(([id,v])=>({release_sha256:data.release,packet_id:data.packet,review_id:id,...v}));const url=URL.createObjectURL(new Blob([rows.map(r=>JSON.stringify(r)).join('\n')+'\n'],{type:'application/x-ndjson'}));const a=document.createElement('a');a.href=url;a.download='typography-blind-votes.jsonl';a.click();URL.revokeObjectURL(url)};
+render();
+</script></html>

@@ -1,0 +1,6 @@
+Measured previews from Digital Defiance Typography Substitution Benchmark 1.0.0-rc.2
+https://doi.org/10.5281/zenodo.25516797
+Original annotations and generated materials: CC BY 4.0 to the extent Digital Defiance holds rights.
+https://creativecommons.org/licenses/by/4.0/
+Previews cropped and resized. Google Fonts designs retain their respective rights.
+Scores average only the cases where a candidate was retrieved among the top three.

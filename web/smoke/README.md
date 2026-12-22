@@ -84,3 +84,19 @@ the result (2048 × 2048, transparent background, live text in its chosen fonts)
 `PLATE_LINES_SCREENSHOT=/path/shot.png` to save screenshots. With a FontID model
 in the build, these tests also run identification; the test servers must serve
 `.mjs` as JavaScript and `.wasm` as `application/wasm` for its runtime to load.
+
+## Automatic reconstruction review
+
+With the private Lantern build available, run from `web/`
+
+```bash
+PLATE_DEMO_BUILD=../out/fontid-cloud-merge-1/browser-build node smoke/reconstruction.mjs
+```
+
+This checks automatic fitting, quality defaults, character adjustment, the expanded
+comparison, slider movement, individual selection, applying text and undo. The SVG remains unchanged until
+the user applies selected proposals. Google font files may be fetched during
+fitting while source images remain local.
+
+Run the quality and spacing unit tests with
+`node --import tsx --test smoke/letter-quality.test.ts`.

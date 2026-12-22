@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Real lettering review · PLATE</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;color:#202a35;background:#f1f4f7;max-width:1100px;margin:2rem auto;padding:0 1rem}
+button,input,textarea{font:inherit}button,input,textarea{border:1px solid #a6b2c0;border-radius:7px;padding:.55rem;background:white;color:inherit}
+button{cursor:pointer}button[aria-pressed=true]{background:#174b91;color:white}nav{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1rem 0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}article{background:white;border:1px solid #cbd3dc;border-radius:10px;padding:1rem;min-width:0}
+img{display:block;width:100%;max-height:160px;object-fit:contain;background:white;border:1px solid #e3e8ee;margin:.4rem 0 1rem}
+textarea{width:100%;box-sizing:border-box}small{color:#52606e}@media(max-width:650px){.grid{grid-template-columns:1fr}}
+</style>
+<h1>Real lettering review</h1>
+<p>Compare each fitted candidate with the source. Choose the closest appearance and the most convincing changed text. Font names and scores are hidden. Changed text is a proposal, with no verified reference image.</p>
+<label>Reviewer code <input id="reviewer" placeholder="Anonymous code" maxlength="60"></label>
+<nav><button id="prev">Previous</button><strong id="progress"></strong><button id="next">Next</button><button id="export">Export votes</button></nav>
+<article><strong>Source</strong><img id="source" alt="Original lettering"></article>
+<h2>Candidates</h2><section class="grid" id="candidates"></section>
+<nav id="choices"></nav>
+<label>Notes<textarea id="notes" placeholder="What matches or differs?"></textarea></label>
+<small>Keep the downloaded votes. Browser storage may be unavailable for local files.</small>
+<script>
+const data=__DATA__, storageKey="plate-real-review-"+data.packet;
+let index=0, votes={};
+try{votes=JSON.parse(localStorage.getItem(storageKey)||"{}")}catch(e){}
+const el=id=>document.getElementById(id);
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(votes))}catch(e){}}
+function render(){
+ const card=data.cards[index], vote=votes[card.id]||{};
+ el("progress").textContent=(index+1)+" / "+data.cards.length+" · "+Object.values(votes).filter(v=>v.choice).length+" voted";
+ el("source").src=card.source;el("source").alt=card.text;
+ el("candidates").replaceChildren(...card.candidates.map((c,i)=>{
+  const a=document.createElement("article"), h=document.createElement("strong");h.textContent="Candidate "+"ABC"[i];a.append(h);
+  for(const [label,src] of [["Original · "+card.text,c.original],["Changed · "+card.rewrite,c.rewrite]]){
+   const p=document.createElement("p"),img=document.createElement("img");p.textContent=label;img.src=src;img.alt=label;a.append(p,img)
+  }return a
+ }));
+ el("choices").replaceChildren(...["A","B","C","none","skip"].map(choice=>{
+  const b=document.createElement("button");b.textContent=choice==="none"?"None suitable":choice==="skip"?"Skip":"Choose "+choice;
+  b.setAttribute("aria-pressed",String(vote.choice===choice));b.onclick=()=>{votes[card.id]={...votes[card.id],choice};save();render()};return b
+ }));
+ el("notes").value=vote.notes||"";el("prev").disabled=index===0;el("next").disabled=index===data.cards.length-1;
+}
+el("notes").oninput=()=>{const id=data.cards[index].id;votes[id]={...votes[id],notes:el("notes").value};save()};
+el("prev").onclick=()=>{if(index>0){index--;render()}};
+el("next").onclick=()=>{if(index<data.cards.length-1){index++;render()}};
+el("export").onclick=()=>{
+ const reviewer=el("reviewer").value.trim();if(!reviewer){el("reviewer").focus();return}
+ const rows=Object.entries(votes).filter(([id,v])=>v.choice).map(([id,v])=>({packet:data.packet,reviewer,id,...v}));
+ const url=URL.createObjectURL(new Blob([rows.map(r=>JSON.stringify(r)).join("\n")+"\n"],{type:"application/x-ndjson"}));
+ const a=document.createElement("a");a.href=url;a.download="plate-real-review-votes.jsonl";a.click();URL.revokeObjectURL(url)
+};
+render();
+</script></html>

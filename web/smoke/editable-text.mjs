@@ -88,7 +88,14 @@ try {
   });
   const ocrRequests = requests.slice(start);
   assert.ok(ocrRequests.some(request => request.url.endsWith("eng.traineddata.gz")));
-  assert.ok(ocrRequests.every(request => request.url.startsWith(`${origin}/`) && request.method === "GET"));
+  // Automatic fitting can fetch Google font files while OCR is running.
+  assert.ok(ocrRequests.every(request => {
+    const url = new URL(request.url);
+    return request.method === "GET" && (request.url.startsWith(`${origin}/`) ||
+      ["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname));
+  }), JSON.stringify(ocrRequests));
+  assert.ok(ocrRequests.filter(request => request.url.includes("/ocr/"))
+    .every(request => request.url.startsWith(`${origin}/`)));
   // Georgia where installed; otherwise any other installed font from the picker.
   const pick = await input("font-picker").evaluate(select => {
     const names = [...select.options].map(option => option.value).filter(Boolean);

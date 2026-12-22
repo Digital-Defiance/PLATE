@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -54,6 +54,7 @@ try {
     ctx.putImageData(px, 0, 0);
     return canvas.toDataURL("image/png").split(",")[1];
   }, jpeg);
+  if (process.env.PLATE_LINES_SOURCE) await writeFile(process.env.PLATE_LINES_SOURCE, Buffer.from(png, "base64"));
   await page.locator("#file-input").setInputFiles({ name: "lantern.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await page.locator("#text-editor").waitFor({ timeout: 300000 });
   console.log("Converted the transparent Lantern logo.");
@@ -69,7 +70,17 @@ try {
   const found = await page.locator("#source-preview [data-found]").evaluateAll(nodes => nodes.map(n => n.getAttribute("data-found")));
   assert.deepEqual(found, ["LANTERN", "VOTING LIBRARY"]);
   assert.match(await status(), /Found 2 lines of lettering/);
+  const proposals = page.locator("[data-found-proposals] button");
+  assert.equal(await proposals.count(), 2);
+  assert.match((await proposals.allTextContents()).join(" | "), /Review “LANTERN”.*Review “VOTING LIBRARY”/);
+  const model = await page.request.get(new URL("fonts/fontid/available.json", origin).href);
+  if (model.ok() && (await model.json()).available) {
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("[data-found-proposals] button"))
+      .every(node => node.textContent.includes(" · ")), null, { timeout: 120000 });
+    console.log(`Automatic proposals: ${(await proposals.allTextContents()).join(" | ")}`);
+  }
   const shot = process.env.PLATE_LINES_SCREENSHOT;
+  if (shot) await page.locator("#text-editor").screenshot({ path: shot.replace(/\.png$/, "-proposals.png") });
   if (shot) await page.locator("#source-preview").screenshot({ path: shot.replace(/\.png$/, "-found.png") });
 
   // 2. Click VOTING LIBRARY: fitted and identified from its letters.
@@ -104,6 +115,12 @@ try {
   await input("apply").click();
   assert.match(await status(), /Kept “LANTERN”\. That was the last line PLATE found\./);
   assert.deepEqual((await page.locator("#svg-preview [data-plate-text]").allTextContents()).sort(), ["LANTERN", "VOTING LIBRARY"]);
+  if (process.env.PLATE_LINES_SVG) {
+    const saving = page.waitForEvent("download");
+    await page.locator("#download-button").click();
+    const svg = await saving;
+    await svg.saveAs(process.env.PLATE_LINES_SVG);
+  }
   if (shot) {
     await page.locator("#source-preview").screenshot({ path: shot.replace(/\.png$/, "-kept.png") });
     await page.locator("#text-editor").screenshot({ path: shot.replace(/\.png$/, "-panel.png") });

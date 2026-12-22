@@ -13,8 +13,10 @@ export function loadGoogleFace(face: FontChoice): Promise<void> {
       link.rel = "stylesheet";
       link.href = `https://fonts.googleapis.com/css2?family=${family}:ital,wght@${italic},${face.weight}&display=swap`;
       await new Promise<void>((resolve, reject) => {
-        link.onload = () => resolve();
-        link.onerror = () => { link.remove(); reject(new Error(`Could not load ${face.family}.`)); };
+        const fail = () => { clearTimeout(timer); link.remove(); reject(new Error(`Could not load ${face.family}.`)); };
+        const timer = setTimeout(fail, 10000);
+        link.onload = () => { clearTimeout(timer); resolve(); };
+        link.onerror = fail;
         document.head.append(link);
       });
       await document.fonts.load(`${italic ? "italic " : ""}${face.weight} 48px "${face.family.replaceAll('"', "")}"`);

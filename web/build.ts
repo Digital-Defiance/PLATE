@@ -58,6 +58,10 @@ async function main(): Promise<void> {
   const fontsOut = path.join(OUT_DIR, "fonts");
   await fs.mkdir(fontsOut, { recursive: true });
   await fs.copyFile(path.join(WEB_DIR, "fonts", "google-catalog.json"), path.join(fontsOut, "google-catalog.json"));
+  await fs.cp(path.join(WEB_DIR, "fonts", "substitutions"), path.join(fontsOut, "substitutions"), { recursive: true });
+  await fs.copyFile(path.join(WEB_DIR, "substitutions.html"), path.join(OUT_DIR, "substitutions.html"));
+  await build({ entryPoints: [path.join(SRC_DIR, "substitutions.ts")], outfile: path.join(OUT_DIR, "substitutions.js"),
+    bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true });
   const fontIdSource = process.env.PLATE_FONTID_MODEL || path.join(WEB_DIR, "fonts", "fontid");
   const fontIdOut = path.join(fontsOut, "fontid");
   await fs.mkdir(fontIdOut, { recursive: true });

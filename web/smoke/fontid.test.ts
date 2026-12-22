@@ -17,3 +17,14 @@ test("rank by cosine similarity and deduplicate styles by family", () => {
   assert.deepEqual(hits.map(hit => hit.style_name), ["A Bold", "B Regular"]);
   assert.throws(() => rankEmbeddings(Float32Array.of(1), Float32Array.of(1), styles));
 });
+
+test("include usable alternatives when closer matches cannot be loaded", () => {
+  const styles = Array.from({ length: 11 }, (_, i) => ({
+    family_name: `Family ${i}`, style_name: `Family ${i} Regular`, foundry: "", slug: `family-${i}`,
+  }));
+  const vectors = Float32Array.from(styles.flatMap((_, i) => [1, i / 10]));
+  const hits = rankEmbeddings(Float32Array.of(1, 0), vectors, styles, new Set(["Family 9", "Family 10"]));
+  assert.equal(hits.length, 10);
+  assert.deepEqual(hits.slice(-2).map(hit => hit.family_name), ["Family 9", "Family 10"]);
+  assert.equal(hits[0]?.family_name, "Family 0");
+});

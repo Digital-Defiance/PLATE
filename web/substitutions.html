@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Font Substitute Finder · PLATE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111722;color:#e9eef5;font:16px/1.5 system-ui,sans-serif}a{color:#80caff}button,select,input{font:inherit}button,select,input{border:1px solid #526477;border-radius:9px;background:#202a38;color:inherit;padding:.65rem .9rem}button{cursor:pointer}button:hover,a:hover{filter:brightness(1.2)}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #70c7ff;outline-offset:3px}header,main,footer{max-width:1100px;margin:auto;padding:1.2rem 1.5rem}header{display:flex;justify-content:space-between;border-bottom:1px solid #344151}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1;margin:.4rem 0}h2,h3,p{margin:.35rem 0 .8rem}.muted,small{color:#acbacb}.eyebrow{color:#7bcaff;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700}.controls,.card{background:#192230;border:1px solid #344151;border-radius:14px;padding:1.2rem;margin:1.1rem 0}.controls label{display:block;font-weight:600}.controls select{width:min(100%,420px)}.row{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:1rem}.card{margin:0;min-width:0}.preview{aspect-ratio:8;background-color:white;background-repeat:no-repeat;background-size:100% 800%;border-radius:7px;border:1px solid #ccd3dc}.labels{display:flex;justify-content:space-between;font-size:.8rem;color:#acbacb}.scores{display:flex;gap:1rem;flex-wrap:wrap;font-size:.9rem;margin:.6rem 0}.primary{background:#8bd3ff;color:#102133;border-color:#8bd3ff;font-weight:700}.live{overflow-wrap:anywhere;background:white;color:#17202c;padding:.6rem;border-radius:7px;font-size:clamp(1rem,3vw,1.7rem)}[hidden]{display:none!important}footer{font-size:.9rem;color:#acbacb}button[aria-pressed=true]{border-color:#80caff;color:#80caff}
+</style>
+</head>
+<body>
+<header><strong>PLATE</strong><a href="./">Back to image editor</a></header>
+<main>
+<div class="eyebrow">Typography tools</div>
+<h1>Font Substitute Finder</h1>
+<p class="muted">Compare measured alternatives for a typeface and take a Google Font into the PLATE lettering editor.</p>
+<section class="controls">
+<label for="source">Original font</label>
+<div class="row"><select id="source" disabled><option>Loading benchmark…</option></select>
+<button id="prev" type="button" aria-label="Previous font">←</button><button id="next" type="button" aria-label="Next font">→</button></div>
+<p class="muted">Choose a benchmarked Google font and style. Results reflect the tested samples.</p>
+<div class="row" aria-label="Preview text">
+<button id="original" type="button" aria-pressed="true">Original sample</button>
+<button id="rewrite" type="button" aria-pressed="false">Changed text</button>
+</div>
+</section>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="cards" class="cards" aria-label="Measured substitutes"></section>
+</main>
+<footer>Data from the <a href="https://doi.org/10.5281/zenodo.25516797">Digital Defiance Typography Substitution Benchmark</a>. Original annotations and generated materials CC BY 4.0 where applicable. Font designs retain their respective licenses. Scores are mean ink overlap (IoU) for retrieved cases, on a 0–1 scale.</footer>
+<script type="module" src="./substitutions.js"></script>
+</body>
+</html>

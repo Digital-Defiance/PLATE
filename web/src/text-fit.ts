@@ -1,9 +1,13 @@
+import { refineGlyphs } from "./glyph-refine.js";
+
 /** Browser-local raster measurements for a single selected line, straight or curved. */
 export interface Region { x: number; y: number; width: number; height: number }
 export interface FontChoice { family: string; weight: string; style?: "normal" | "italic" }
 export interface TextStyle extends FontChoice { size: number; tracking: number }
 export interface TextFit extends TextStyle {
   x: number; baseline: number; score: number; offsets: number[];
+  /** Estimated overlap before the bounded spacing refinement. */
+  unrefinedScore?: number;
   /** Curved runs only: signed baseline radius and the "arc" field (see arcFromFields). */
   curve?: number; arc?: string;
 }
@@ -87,13 +91,13 @@ function advances(ctx: CanvasRenderingContext2D, face: FontChoice, words: string
  * sits on the circle and the glyph is rotated to the tangent. ctx.font must be set.
  */
 function drawOnArc(ctx: CanvasRenderingContext2D, lay: ReturnType<typeof advances>, size: number,
-  a: Arc, x: number, tracking: number) {
+  a: Arc, x: number, tracking: number, shifts?: number[]) {
   const k = size / 100;
   for (let i = 0; i < lay.chars.length; i++) {
     const ch = lay.chars[i]!;
     if (ch === " ") continue;
     const w = lay.width[i]! * k;
-    const s = x + lay.before[i]! * k + tracking * i + w / 2;
+    const s = x + lay.before[i]! * k + tracking * i + w / 2 + (shifts?.[i] ?? 0);
     const t = a.mid + a.dir * s / a.r;
     ctx.save();
     ctx.translate(a.cx + a.r * Math.cos(t), a.cy + a.r * Math.sin(t));
@@ -579,15 +583,15 @@ export function fitOnArc(doc: Document, region: Region,
     const lay = advances(ctx, face, words);
     const n = Math.max(1, lay.chars.length - 1);
     let best: { score: number; size: number; tracking: number; x: number; dr: number } | null = null;
-    const evaluate = (size: number, tracking: number, x: number, dr: number) => {
-      if (size < 2 || arc.r + dr < size) return;
+    const measure = (size: number, tracking: number, x: number, dr: number, shifts?: number[]) => {
+      if (size < 2 || arc.r + dr < size) return 0;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.setTransform(s, 0, 0, s, -region.x * s, -region.y * s);
       ctx.font = canvasFont(face, size);
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
       ctx.fontKerning = "normal";
-      drawOnArc(ctx, lay, size, { ...arc, r: arc.r + dr }, x, tracking);
+      drawOnArc(ctx, lay, size, { ...arc, r: arc.r + dr }, x, tracking, shifts);
       const px = ctx.getImageData(0, 0, W, H).data;
       let overlap = 0, union = 0;
       for (let i = 0; i < want.length; i++) {
@@ -595,7 +599,11 @@ export function fitOnArc(doc: Document, region: Region,
         if (got && exp) overlap++;
         if (got || exp) union++;
       }
-      const score = union ? overlap / union : 0;
+      return union ? overlap / union : 0;
+    };
+    const evaluate = (size: number, tracking: number, x: number, dr: number) => {
+      const score = measure(size, tracking, x, dr);
+      if (!score) return;
       if (!best || score > best.score) best = { score, size, tracking, x, dr };
     };
     const size0 = seed.height * 100 / lay.ink;
@@ -630,8 +638,38 @@ export function fitOnArc(doc: Document, region: Region,
       const b: { score: number; size: number; tracking: number; x: number; dr: number } = best;
       const fitted: Arc = { ...arc, r: arc.r + b.dr };
       const fields = arcToFields(fitted);
+      let offsets: number[] = [], score = b.score;
+      // Refine along the arc, retaining the whole text run. Bound the search for
+      // long strings and avoid splitting scripts that require contextual shaping.
+      if (!quick && /^[A-Z0-9 ]{2,24}$/.test(words)) {
+        const shifts = lay.chars.map(() => 0);
+        for (const fraction of [.08, .04]) {
+          for (let i = 0; i < shifts.length; i++) {
+            if (lay.chars[i] === " ") continue;
+            const original = shifts[i]!;
+            let chosen = original;
+            for (const delta of [-fraction * b.size, fraction * b.size]) {
+              const candidate = original + delta;
+              if (Math.abs(candidate) > .12 * b.size) continue;
+              shifts[i] = candidate;
+              const next = measure(b.size, b.tracking, b.x, b.dr, shifts);
+              if (next > score + .0005) { score = next; chosen = candidate; }
+            }
+            shifts[i] = chosen;
+          }
+        }
+        if (score >= b.score + .005) {
+          let previous = 0;
+          offsets = shifts.map((shift, i) => {
+            if (lay.chars[i] === " ") return 0;
+            const delta = shift - previous;
+            previous = shift;
+            return delta;
+          });
+        } else score = b.score;
+      }
       fits.push({ ...face, size: b.size, tracking: b.tracking, x: b.x,
-        baseline: fitted.cy + fitted.r * Math.sin(fitted.mid), score: b.score, offsets: [],
+        baseline: fitted.cy + fitted.r * Math.sin(fitted.mid), score, unrefinedScore: b.score, offsets,
         curve: fields.curve, arc: fields.arc });
     }
   }
@@ -786,11 +824,44 @@ function restrictInk(ink: ReturnType<typeof measureInk>, width: number, keep: Ta
   }
 }
 
+/** Drop a neighbouring colour only when the detected letter colour dominates. */
+function restrictColour(ink: ReturnType<typeof measureInk>, pixels: ImageData, colour?: string) {
+  if (!colour || !/^#[0-9a-f]{6}$/i.test(colour)) return;
+  const value = parseInt(colour.slice(1), 16);
+  const rgb = [value >> 16 & 255, value >> 8 & 255, value & 255];
+  const matches = new Uint8Array(ink.mask.length);
+  let total = 0, similar = 0;
+  for (let i = 0; i < ink.mask.length; i++) {
+    if (!ink.mask[i]) continue;
+    total++;
+    const alpha = pixels.data[i * 4 + 3]! / 255;
+    let distance = 0;
+    for (let c = 0; c < 3; c++) {
+      const channel = 255 - (255 - pixels.data[i * 4 + c]!) * alpha;
+      distance += (channel - rgb[c]!) ** 2;
+    }
+    if (distance <= 120 ** 2) { matches[i] = 1; similar++; }
+  }
+  if (similar < 6 || similar < .55 * total) return;
+  ink.mask.set(matches);
+  let left = pixels.width, top = pixels.height, right = 0, bottom = 0;
+  for (let i = 0; i < matches.length; i++) {
+    if (!matches[i]) continue;
+    const x = i % pixels.width, y = Math.floor(i / pixels.width);
+    left = Math.min(left, x); top = Math.min(top, y);
+    right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1);
+  }
+  ink.left = left; ink.top = top; ink.right = right; ink.bottom = bottom;
+  for (let i = 0; i < matches.length; i++) ink.ocr.data.fill(matches[i] ? 0 : 255, i * 4, i * 4 + 3);
+}
+
 /** Black-on-white crop of a straight line's letters for OCR. */
-export function lineOcrCanvas(image: HTMLImageElement, region: Region, keep?: Target): HTMLCanvasElement {
+export function lineOcrCanvas(image: HTMLImageElement, region: Region, keep?: Target, colour?: string): HTMLCanvasElement {
   const { canvas, ctx, sx, sy } = cropLine(image, region, 1600);
-  const ink = measureInk(ctx.getImageData(0, 0, canvas.width, canvas.height));
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const ink = measureInk(pixels);
   if (keep) restrictInk(ink, canvas.width, keep, region, sx, sy);
+  if (keep) restrictColour(ink, pixels, colour);
   const out = image.ownerDocument.createElement("canvas");
   out.width = ink.right - ink.left + 32;
   out.height = ink.bottom - ink.top + 32;
@@ -893,61 +964,19 @@ export function measureInk(pixels: ImageData) {
   return { mask, left, top, right, bottom, hex, ocr };
 }
 
-function columns(mask: Uint8Array, width: number) {
-  const occupied = new Uint8Array(width);
-  for (let i = 0; i < mask.length; ++i) if (mask[i]) occupied[i % width] = 1;
-  const runs: { start: number; end: number }[] = [];
-  for (let x = 0; x < width; ++x) {
-    if (!occupied[x]) continue;
-    if (x && occupied[x - 1]) runs.at(-1)!.end = x + 1;
-    else runs.push({ start: x, end: x + 1 });
-  }
-  return runs;
-}
-
-/** Fit residual glyph positions only when every character has its own visible column run. */
-function fitOffsets(words: string, target: Uint8Array, rendered: Uint8Array, width: number,
-  scale: number, size: number, score: number) {
-  if (!/^[A-Z0-9 ]+$/.test(words)) return [];
-  const targets = columns(target, width), sources = columns(rendered, width);
-  if (sources.length !== targets.length || targets.length !== words.replaceAll(" ", "").length) return [];
-  const proposed = new Uint8Array(target.length);
-  const shifts = sources.map((s, i) => {
-    const t = targets[i]!;
-    return Math.round(Math.max(-size * .16, Math.min(size * .16, (t.start + t.end - s.start - s.end) / 2)));
-  });
-  for (const [i, s] of sources.entries()) {
-    const shift = shifts[i]!;
-    for (let x = s.start; x < s.end; ++x) {
-      if (x + shift < 0 || x + shift >= width) continue;
-      for (let y = 0; y < target.length / width; ++y) {
-        if (rendered[y * width + x]) proposed[y * width + x + shift] = 1;
-      }
-    }
-  }
-  let overlap = 0, union = 0;
-  for (let i = 0; i < target.length; ++i) {
-    if (proposed[i] && target[i]) overlap++;
-    if (proposed[i] || target[i]) union++;
-  }
-  if (overlap / union < score + .01) return [];
-  let i = 0, previous = 0;
-  return Array.from(words, char => {
-    if (char === " ") return 0;
-    const shift = shifts[i++]!;
-    const delta = (shift - previous) / scale;
-    previous = shift;
-    return delta;
-  });
-}
-
 export function fitFonts(image: HTMLImageElement, region: Region, words: string,
-  faces: FontChoice[], keep?: Target): { fits: TextFit[]; colour: string } {
-  const { canvas, ctx, sx, sy } = cropLine(image, region, 480);
+  faces: FontChoice[], keep?: Target, colour?: string): { fits: TextFit[]; colour: string } {
+  // Small, widely tracked lines lose punctuation and stroke detail at 480px.
+  // Keep a higher fitting resolution for these long, shallow selections.
+  const fitWidth = region.width / Math.max(1, region.height) > 8 && region.height < 100
+    ? Math.min(1400, Math.max(480, Math.ceil(region.width))) : 480;
+  const { canvas, ctx, sx, sy } = cropLine(image, region, fitWidth);
   const { width, height } = canvas;
-  const ink = measureInk(ctx.getImageData(0, 0, width, height));
+  const pixels = ctx.getImageData(0, 0, width, height);
+  const ink = measureInk(pixels);
   // Score against the letters only, not artwork that shares the selection.
   if (keep) restrictInk(ink, width, keep, region, sx, sy);
+  if (keep) restrictColour(ink, pixels, colour);
   const fits: TextFit[] = [];
   for (const face of faces) {
     let best: TextFit | undefined;
@@ -1018,7 +1047,10 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
     if (best && bestPixels) {
       const pixels = bestPixels;
       const mask = Uint8Array.from(ink.mask, (_, i) => Number(pixels[i * 4 + 3]! > 127));
-      best.offsets = fitOffsets(words, ink.mask, mask, width, sx, best.size * sx, best.score);
+      best.unrefinedScore = best.score;
+      const refined = refineGlyphs(words, ink.mask, mask, width, sx, best.size * sx * .16);
+      best.offsets = refined.offsets;
+      best.score = refined.score;
       fits.push(best);
     }
   }
@@ -1099,11 +1131,37 @@ export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCan
   }
 
   const minDim = Math.min(W, H);
-  const minSize = Math.max(8, 0.008 * minDim), maxSize = 0.25 * minDim;
+  // Transparent, wide wordmarks often have capitals or joined letters taller
+  // than a quarter of the canvas. Keep those pieces for line chaining.
+  let transparent = 0;
+  for (let i = 0; i < N; i += stride) if (data[i * 4 + 3]! < 128) transparent++;
+  const wideWordmark = W / H >= 1.8 && transparent > N / stride * .15;
+  const minSize = Math.max(8, 0.008 * minDim), maxSize = (wideWordmark ? .42 : .25) * minDim;
   type Piece = Blob & { layer: number };
   const pieces: Piece[] = [];
-  for (let j = 0; j < centres.length; j++) {
-    const mask = Uint8Array.from(layer, v => Number(v === j));
+  // Thin lettering can consist mostly of antialiased pixels that k-means
+  // assigns to several colours. On a uniform backdrop, also try one mask
+  // containing all pixels sufficiently different from the border colour.
+  const borderCounts = new Int32Array(centres.length);
+  for (let x = 0; x < W; x++) {
+    if (layer[x]! >= 0) borderCounts[layer[x]!]!++;
+    const bottom = layer[(H - 1) * W + x]!;
+    if (bottom >= 0) borderCounts[bottom]!++;
+  }
+  for (let y = 1; y < H - 1; y++) {
+    const left = layer[y * W]!, right = layer[y * W + W - 1]!;
+    if (left >= 0) borderCounts[left]!++;
+    if (right >= 0) borderCounts[right]!++;
+  }
+  const backgroundIndex = Array.from(borderCounts).reduce((best, n, i) =>
+    n > borderCounts[best]! ? i : best, 0);
+  const uniformBackground = borderCounts[backgroundIndex]! > .7 * (2 * W + 2 * H - 4);
+  const background = centres[backgroundIndex]!;
+  for (let j = 0; j < centres.length + Number(uniformBackground); j++) {
+    const mask = j < centres.length ? Uint8Array.from(layer, v => Number(v === j)) :
+      Uint8Array.from(layer, (v, i) => Number(v >= 0 &&
+        (data[i * 4]! - background[0]!) ** 2 + (data[i * 4 + 1]! - background[1]!) ** 2 +
+        (data[i * 4 + 2]! - background[2]!) ** 2 > 70 ** 2));
     const { labels, count } = label(mask, W, H);
     for (const b of blobStats(labels, count, W, H)) {
       const w = b.x1 - b.x0, h = b.y1 - b.y0;
@@ -1211,7 +1269,10 @@ export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCan
         if (Math.max(A.size, B.size) / Math.min(A.size, B.size) > 1.5) continue;
         if (Math.abs(a.y - b.y) > 0.35 * size) continue;
         const gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
-        if (gap > 2.5 * size) continue;
+        // Widely tracked taglines can have large word gaps. Require several
+        // aligned letters on both sides before bridging a wider gap.
+        const maxGap = A.members.length >= 4 && B.members.length >= 4 ? 5.5 : 2.5;
+        if (gap > maxGap * size) continue;
         found[i] = { members: [...A.members, ...B.members], size: median([...A.members, ...B.members].map(m => m.size)), model: "line" };
         found.splice(j, 1);
         merged = true;
@@ -1219,13 +1280,19 @@ export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCan
       }
     }
   }
-  for (const { members, size } of found) {
+  for (const { members, size, model } of found) {
     const cv = (v: number[]) => { const m = v.reduce((t, x) => t + x, 0) / v.length; return Math.sqrt(v.reduce((t, x) => t + (x - m) ** 2, 0) / v.length) / Math.max(1e-6, m); };
     const uniform = cv(members.map(m => m.area)) < 0.08 && cv(members.map(m => m.fill)) < 0.08;
     const pad = 0.45 * size;
-    const x0 = Math.max(0, Math.min(...members.map(m => m.x0)) - pad), y0 = Math.max(0, Math.min(...members.map(m => m.y0)) - pad);
-    const x1 = Math.min(W, Math.max(...members.map(m => m.x1)) + pad), y1 = Math.min(H, Math.max(...members.map(m => m.y1)) + pad);
-    out.push({ region: { x: x0 / q, y: y0 / q, width: (x1 - x0) / q, height: (y1 - y0) / q }, pieces: members.length, uniform });
+    // Periods and commas may be too small to form line members. Leave room
+    // beyond the outer letters of small straight lines for that punctuation.
+    const sidePad = model === "line" && size < 0.04 * minDim ? 1.1 * size : pad;
+    const x0 = Math.max(0, Math.min(...members.map(m => m.x0)) - sidePad), y0 = Math.max(0, Math.min(...members.map(m => m.y0)) - pad);
+    const x1 = Math.min(W, Math.max(...members.map(m => m.x1)) + sidePad), y1 = Math.min(H, Math.max(...members.map(m => m.y1)) + pad);
+    // Pixel-aligned crops avoid resampling thin strokes before font fitting.
+    const left = Math.floor(x0 / q), top = Math.floor(y0 / q);
+    const right = Math.min(iw, Math.ceil(x1 / q)), bottom = Math.min(ih, Math.ceil(y1 / q));
+    out.push({ region: { x: left, y: top, width: right - left, height: bottom - top }, pieces: members.length, uniform });
   }
   // Largest first; drop boxes mostly inside one already kept (outlines of the same letters).
   out.sort((a, b) => b.pieces - a.pieces);

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typography Atlas · Digital Defiance</title>
+<style>
+:root{--paper:#f4f1e9;--ink:#202722;--muted:#59635b;--line:#d3d5c9;--green:#224c3c;--lime:#d9f472;--white:#fffef9}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif}
+button,input,select{font:inherit}button,a,select{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #779a22;outline-offset:3px}
+header{background:var(--green);color:var(--white);padding:20px max(5vw,24px) 38px}
+.brand{display:flex;align-items:center;gap:12px;font-size:12px;letter-spacing:.16em;font-weight:750;text-transform:uppercase}
+.mark{display:grid;place-items:center;background:var(--lime);color:var(--green);width:32px;height:32px;border-radius:8px;font:700 20px Georgia,serif}
+.hero{display:flex;justify-content:space-between;align-items:end;gap:32px;margin-top:38px}
+h1{font:normal clamp(48px,8vw,112px)/.94 Georgia,serif;letter-spacing:-.065em;margin:0}
+.intro{font-size:clamp(15px,1.5vw,20px);max-width:450px;color:#e0e9df;line-height:1.45;margin:0}
+.stats{display:flex;gap:28px;flex-wrap:wrap;margin-top:28px;border-top:1px solid #698174;padding-top:18px}
+.stat strong{font:normal 27px Georgia,serif;display:block;color:var(--lime)}.stat span{font-size:12px;color:#e0e9df}
+main{max-width:1600px;margin:auto;padding:0 max(5vw,24px) 50px}
+nav{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:26px}
+nav button{border:0;background:none;padding:20px 2px 15px;color:var(--muted);font-weight:650;border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--green);border-color:var(--green)}
+.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+input,select{border:1px solid var(--line);background:var(--white);color:var(--ink);border-radius:10px;padding:11px 14px}
+input{flex:1;min-width:180px}.count{font-size:13px;color:var(--muted)}
+.panel{background:var(--white);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.case-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px}
+.stage{padding:24px}.stage-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h2{font:normal clamp(24px,3vw,40px)/1.12 Georgia,serif;letter-spacing:-.035em;margin:0}
+.toggle{display:flex;background:var(--paper);border-radius:9px;padding:3px}
+.toggle button,.pager button{border:0;border-radius:7px;background:transparent;padding:8px 11px;color:var(--muted)}
+.toggle button[aria-pressed=true],.pager button{background:var(--green);color:white}
+.comparison{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sample{background:#f0efe8;border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.13em;color:var(--muted);font-weight:750}
+.sample img{display:block;width:100%;height:150px;object-fit:contain;mix-blend-mode:multiply}
+.candidates{padding:18px}.candidates h2{font-size:25px;margin-bottom:14px}
+.candidate{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--white);border-radius:11px;padding:12px;margin:8px 0;color:var(--ink)}
+.candidate[aria-pressed=true]{border:2px solid var(--green);padding:11px;background:#e9f0df}
+.candidate strong{display:block}.candidate small{color:var(--muted)}
+.detail{margin-top:18px;font-size:13px;color:var(--muted);line-height:1.6}
+a{color:var(--green)}.download{display:inline-block;background:var(--green);color:white;text-decoration:none;padding:10px 16px;border-radius:9px;font-weight:650;margin-top:12px}
+.catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.font-card{padding:17px}.font-card h3{font:normal 24px/1.1 Georgia,serif;letter-spacing:-.03em;margin:8px 0;overflow-wrap:anywhere}
+.font-card p{margin:5px 0;color:var(--muted);font-size:13px}.axes{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+.axis{font:12px ui-monospace,monospace;background:#e8eddf;padding:5px 8px;border-radius:6px;color:var(--green)}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}.pager button:disabled{opacity:.35;cursor:default}
+.review-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.review-bar button,.review-save{border:0;background:var(--green);color:white;border-radius:9px;padding:10px 14px}
+.review-bar label,.review-form label{font-size:13px;color:var(--muted)}
+.review-form{border-top:1px solid var(--line);margin-top:20px;padding-top:16px;display:grid;gap:10px}
+.review-form input,.review-form select,.review-form textarea{width:100%;min-width:0}
+.review-form textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px}
+.recipe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.review-preview{width:100%;max-height:130px;object-fit:contain;background:white;border-radius:8px}
+footer{padding-top:24px;color:var(--muted);font-size:12px}
+[hidden]{display:none!important}
+@media(max-width:800px){.hero{display:block}.intro{margin-top:16px}.case-layout{grid-template-columns:1fr}.comparison{grid-template-columns:1fr}.sample img{height:110px}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><span class="mark">D</span> Digital Defiance · Research</div>
+<div class="hero"><h1>Typography Atlas</h1><p class="intro">Explore font families, inspect variable settings, and compare editable wordmark substitutions.</p></div>
+<div class="stats" id="stats"></div>
+</header>
+<main>
+<nav aria-label="Explorer views"><button id="cases-tab" aria-selected="true">Wordmark lab</button><button id="catalog-tab" aria-selected="false">Adobe catalog</button></nav>
+<section id="cases-view">
+<div class="toolbar"><input id="case-search" placeholder="Search wordmarks or font names" aria-label="Search wordmarks"><span class="count" id="case-count"></span></div>
+<div class="review-bar"><span class="count" id="review-progress" role="status"></span>
+<label><input type="checkbox" id="unreviewed" style="min-width:0"> Unreviewed cases</label>
+<button id="review-export">Export reviews</button><button id="review-import">Import reviews</button>
+<input type="file" id="review-file" accept=".jsonl,application/json" hidden></div>
+<div id="case-content"></div>
+<div class="pager"><button id="case-prev">Previous</button><span id="case-page"></span><button id="case-next">Next</button></div>
+</section>
+<section id="catalog-view" hidden>
+<div class="toolbar"><input id="catalog-search" placeholder="Search family, style, or foundry" aria-label="Search Adobe catalog"><select id="axis-filter" aria-label="Filter by axis"><option value="">All axes</option></select><span class="count" id="catalog-count"></span></div>
+<div class="catalog" id="catalog"></div>
+<div class="pager"><button id="catalog-prev">Previous</button><span id="catalog-page"></span><button id="catalog-next">Next</button></div>
+</section>
+<footer>Digital Defiance Typography Substitution Benchmark · Local explorer · Adobe entries contain catalog metadata. Wordmark previews are generated examples.</footer>
+</main>
+<script>
+const data = __DATA__;
+const base = __BASE__;
+const byId = new Map(data.fonts.map(f=>[f.font_id,f]));
+const fitsByCase = new Map();
+for(const fit of data.fits){if(!fitsByCase.has(fit.case_id))fitsByCase.set(fit.case_id,[]);fitsByCase.get(fit.case_id).push(fit)}
+const scores = new Map(data.evaluations.map(e=>[e.fit_id,e]));
+const $ = id=>document.getElementById(id);
+const element = (tag,cls,content)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e};
+const asset = path=>base+path;
+const reviewKey='typography-atlas-reviews:'+data.release_id;
+const fitIds=new Set(data.fits.map(f=>f.fit_id));
+const fitsById=new Map(data.fits.map(f=>[f.fit_id,f]));
+let reviews={};
+try{reviews=JSON.parse(localStorage.getItem(reviewKey)||'{}')}catch{}
+function persistReviews(){
+ try{localStorage.setItem(reviewKey,JSON.stringify(reviews));return true}
+ catch{$('review-progress').textContent='Browser storage unavailable. Export your reviews to keep them.';return false}
+}
+function updateProgress(){
+ $('review-progress').textContent=Object.keys(reviews).filter(id=>fitIds.has(id)).length+' / '+data.fits.length+' alternatives reviewed';
+}
+function download(name,content,type){
+ const url=URL.createObjectURL(new Blob([content],{type}));
+ const a=element('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function correctedSvg(fit,recipe,mode){
+ const doc=new DOMParser().parseFromString(mode==='original'?fit.svg_template:fit.rewrite_template,'image/svg+xml');
+ const text=doc.querySelector('text');
+ text.textContent=recipe.text;
+ text.setAttribute('transform','translate('+recipe.origin_x+' '+recipe.origin_y+') scale('+recipe.scale_x+' '+recipe.scale_y+')');
+ return new XMLSerializer().serializeToString(doc);
+}
+function reviewForm(fit,word){
+ const saved=reviews[fit.fit_id], prior=saved?.recipes?.[mode];
+ const initial={text:word,scale_x:fit.scale_x,scale_y:fit.scale_y,origin_x:fit.origin_x,origin_y:fit.origin_y};
+ const recipe=prior||initial;
+ const form=element('div','review-form');
+ form.append(element('div','eyebrow','Designer review'));
+ const verdict=element('select');
+ for(const [value,label] of [['','Choose verdict'],['accept','Accept'],['reject','Reject'],['correct','Accept with corrections'],['neither','No suitable match']]){
+  const opt=element('option','',label);opt.value=value;verdict.append(opt);
+ }
+ verdict.value=saved?.verdict||'';
+ const verdictLabel=element('label','','Verdict');verdictLabel.append(verdict);form.append(verdictLabel);
+ const fields={};
+ const grid=element('div','recipe-grid');
+ for(const [key,label] of [['scale_x','Horizontal scale'],['scale_y','Vertical scale'],['origin_x','Origin X'],['origin_y','Origin Y']]){
+  const wrap=element('label','',label), input=element('input');input.type='number';input.step='any';input.value=recipe[key];
+  fields[key]=input;wrap.append(input);grid.append(wrap);
+ }
+ const text=element('input');text.value=recipe.text;
+ const textLabel=element('label','','Text for this preview');textLabel.append(text);form.append(textLabel,grid);
+ const notes=element('textarea');notes.rows=2;notes.placeholder='What works or needs correction?';notes.value=saved?.notes||'';
+ const notesLabel=element('label','','Review notes');notesLabel.append(notes);form.append(notesLabel);
+ const preview=element('img','review-preview');preview.alt='Corrected SVG preview';
+ let previewUrl;
+ function readRecipe(){
+  const result={text:text.value};
+  for(const key of Object.keys(fields)){const v=fields[key].valueAsNumber;if(!Number.isFinite(v))return null;result[key]=v}
+  return result.scale_x>0&&result.scale_y>0?result:null;
+ }
+ function updatePreview(){
+  const value=readRecipe();if(!value)return;
+  if(previewUrl)URL.revokeObjectURL(previewUrl);
+  previewUrl=URL.createObjectURL(new Blob([correctedSvg(fit,value,mode)],{type:'image/svg+xml'}));
+  preview.src=previewUrl;preview.onload=()=>{URL.revokeObjectURL(previewUrl)};
+ }
+ for(const input of [...Object.values(fields),text])input.oninput=updatePreview;
+ const save=element('button','review-save','Save review');const status=element('span','count');
+ save.onclick=()=>{
+  const value=readRecipe();if(!verdict.value||!value){status.textContent='Choose a verdict and valid scales.';return}
+  reviews[fit.fit_id]={release_id:data.release_id,fit_id:fit.fit_id,case_id:fit.case_id,
+   verdict:verdict.value,notes:notes.value,recipes:{...(saved?.recipes||{}),[mode]:value},reviewed_at:new Date().toISOString()};
+  const stored=persistReviews();updateProgress();status.textContent=stored?'Review saved.':'Saved in memory. Export to keep it.';
+ };
+ const exportSvg=element('button','review-save','Download corrected SVG');
+ exportSvg.onclick=()=>{const value=readRecipe();if(value)download(fit.fit_id+'-'+mode+'.svg',correctedSvg(fit,value,mode),'image/svg+xml')};
+ form.append(preview,save,exportSvg,status);updatePreview();return form;
+}
+$('review-export').onclick=()=>{
+ const rows=Object.values(reviews).filter(r=>fitIds.has(r.fit_id)).map(r=>{
+  const fit=fitsById.get(r.fit_id), svgs={};
+  for(const [mode,recipe] of Object.entries(r.recipes||{}))svgs[mode]=correctedSvg(fit,recipe,mode);
+  return JSON.stringify({...r,corrected_svgs:svgs});
+ });
+ download('typography-reviews.jsonl',rows.join('\n')+'\n','application/x-ndjson');
+};
+$('review-import').onclick=()=>$('review-file').click();
+$('review-file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const records=(await file.text()).split('\n').filter(Boolean).map(line=>JSON.parse(line));
+  if(records.some(r=>r.release_id!==data.release_id||!fitIds.has(r.fit_id)||!['accept','reject','correct','neither'].includes(r.verdict)||
+   !r.recipes||Object.entries(r.recipes).some(([mode,v])=>!['original','rewrite'].includes(mode)||typeof v.text!=='string'||
+    !['scale_x','scale_y','origin_x','origin_y'].every(k=>Number.isFinite(v[k]))||v.scale_x<=0||v.scale_y<=0)))throw Error('Incompatible review file');
+  for(const r of records)reviews[r.fit_id]=r;
+  persistReviews();updateProgress();renderCase();
+ }catch(error){$('review-progress').textContent='Import failed: '+error.message}
+ e.target.value='';
+};
+updateProgress();
+const stat = (n,label)=>{const e=element('div','stat');e.append(element('strong','',n.toLocaleString()),element('span','',label));return e};
+$('stats').append(stat(new Set(data.adobe.map(r=>r.family_slug)).size,'Adobe families'),stat(data.adobe.length,'Adobe records'),stat(data.cases.length,'Wordmark cases'),stat(data.fits.length,'Fitted alternatives'));
+let caseIndex=0, catalogPage=0, candidateIndex=0, mode='original';
+function switchTab(catalog){
+ $('cases-view').hidden=catalog;$('catalog-view').hidden=!catalog;
+ $('cases-tab').setAttribute('aria-selected',String(!catalog));$('catalog-tab').setAttribute('aria-selected',String(catalog));
+ if(catalog) renderCatalog();
+}
+$('cases-tab').onclick=()=>switchTab(false);$('catalog-tab').onclick=()=>switchTab(true);
+function matchingCases(){
+ const q=$('case-search').value.trim().toLowerCase();
+ return data.cases.filter(c=>(!$('unreviewed').checked||(fitsByCase.get(c.case_id)||[]).some(f=>!reviews[f.fit_id]))&&
+  [c.original_text,c.rewrite_text,byId.get(c.source_font_id)?.family,...(fitsByCase.get(c.case_id)||[]).map(f=>byId.get(f.candidate_font_id)?.family)].join(' ').toLowerCase().includes(q));
+}
+function sample(label,path){
+ const card=element('div','sample');card.append(element('div','eyebrow',label));
+ const img=element('img');img.src=asset(path);img.alt=label;card.append(img);return card;
+}
+function renderCase(){
+ const cases=matchingCases();caseIndex=Math.max(0,Math.min(caseIndex,cases.length-1));
+ $('case-count').textContent=cases.length+' cases';$('case-page').textContent=cases.length?(caseIndex+1)+' / '+cases.length:'No matches';
+ $('case-prev').disabled=caseIndex===0;$('case-next').disabled=caseIndex>=cases.length-1;
+ const root=$('case-content');root.replaceChildren();if(!cases.length)return;
+ const c=cases[caseIndex], fits=fitsByCase.get(c.case_id)||[];
+ candidateIndex=Math.min(candidateIndex,Math.max(0,fits.length-1));const fit=fits[candidateIndex];if(!fit)return;
+ const layout=element('div','case-layout'), panel=element('div','panel stage'), head=element('div','stage-head');
+ head.append(element('h2','',mode==='original'?c.original_text:c.rewrite_text));
+ const toggle=element('div','toggle');
+ for(const [key,label] of [['original','Original'],['rewrite','Rewrite']]){
+  const b=element('button','',label);b.setAttribute('aria-pressed',String(mode===key));b.onclick=()=>{mode=key;renderCase()};toggle.append(b);
+ }
+ head.append(toggle);panel.append(head);
+ const compare=element('div','comparison');
+ compare.append(sample('Source · '+byId.get(c.source_font_id).family,mode==='original'?c.source_png:c.rewrite_reference_png),sample('Substitute · '+byId.get(fit.candidate_font_id).family,mode==='original'?fit.png:fit.rewrite_png));
+ panel.append(compare);
+ const score=scores.get(fit.fit_id);const value=mode==='original'?score.original_ink_iou:score.rewrite_ink_iou;
+ panel.append(element('div','detail','Ink overlap '+(value*100).toFixed(1)+'% · Horizontal scale '+fit.scale_x.toFixed(2)+'× · Vertical scale '+fit.scale_y.toFixed(2)+'×'));
+ const link=element('a','download','Open editable SVG');link.href=asset(mode==='original'?fit.svg:fit.rewrite_svg);link.target='_blank';link.rel='noopener';panel.append(link);
+ const side=element('aside','panel candidates');side.append(element('h2','','Alternatives'));
+ fits.forEach((f,i)=>{const b=element('button','candidate');b.setAttribute('aria-pressed',String(i===candidateIndex));b.append(element('strong','',byId.get(f.candidate_font_id).family),element('small','',((mode==='original'?scores.get(f.fit_id).original_ink_iou:scores.get(f.fit_id).rewrite_ink_iou)*100).toFixed(1)+'% ink overlap'));b.onclick=()=>{candidateIndex=i;renderCase()};side.append(b)});
+ side.append(reviewForm(fit,mode==='original'?c.original_text:c.rewrite_text));
+ layout.append(panel,side);root.append(layout);
+}
+$('unreviewed').onchange=()=>{caseIndex=0;candidateIndex=0;renderCase()};
+$('case-search').oninput=()=>{caseIndex=0;candidateIndex=0;renderCase()};
+$('case-prev').onclick=()=>{caseIndex--;candidateIndex=0;renderCase()};$('case-next').onclick=()=>{caseIndex++;candidateIndex=0;renderCase()};
+const catalogRows=data.adobe.map(r=>({...r,axes:r.axes_json?JSON.parse(r.axes_json):{}}));
+const axes=[...new Set(catalogRows.flatMap(r=>Object.keys(r.axes)))].sort();
+for(const axis of axes){const o=element('option','',axis);o.value=axis;$('axis-filter').append(o)}
+const PAGE=48;
+function renderCatalog(){
+ const q=$('catalog-search').value.trim().toLowerCase(), axis=$('axis-filter').value;
+ const rows=catalogRows.filter(r=>(!axis||axis in r.axes)&&[r.family,r.style,r.foundry].join(' ').toLowerCase().includes(q));
+ const pages=Math.max(1,Math.ceil(rows.length/PAGE));catalogPage=Math.max(0,Math.min(catalogPage,pages-1));
+ $('catalog-count').textContent=rows.length.toLocaleString()+' records';$('catalog-page').textContent=(catalogPage+1)+' / '+pages;
+ $('catalog-prev').disabled=catalogPage===0;$('catalog-next').disabled=catalogPage>=pages-1;
+ const root=$('catalog');root.replaceChildren();
+ for(const r of rows.slice(catalogPage*PAGE,(catalogPage+1)*PAGE)){
+  const card=element('article','panel font-card');card.append(element('div','eyebrow','Adobe Fonts'),element('h3','',r.family),element('p','',r.style),element('p','',r.foundry||'Foundry unrecorded'));
+  const badges=element('div','axes');for(const [tag,value] of Object.entries(r.axes))badges.append(element('span','axis',tag+' '+value));
+  card.append(badges);const link=element('a','','View source');link.href=r.source_url;link.target='_blank';link.rel='noopener';card.append(link);root.append(card);
+ }
+}
+$('catalog-search').oninput=()=>{catalogPage=0;renderCatalog()};$('axis-filter').onchange=()=>{catalogPage=0;renderCatalog()};
+$('catalog-prev').onclick=()=>{catalogPage--;renderCatalog()};$('catalog-next').onclick=()=>{catalogPage++;renderCatalog()};
+renderCase();
+</script>
+</body>
+</html>

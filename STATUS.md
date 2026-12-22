@@ -1,5 +1,249 @@
 # STATUS (update this at the end of every work session)
 
+## Real lettering review
+
+Added a private offline blind-review packet generator using the browser text
+fitter, plus vote export and agreement scoring. Generated a local Wavestead
+packet in `/tmp/plate-wavestead-review.html` with three Google font candidates,
+and a separate local-reference control packet in
+`/tmp/plate-wavestead-control.html`. The supplied VAG Rounded Black control
+scored 94.9% estimated overlap. This is one annotated crop. The separate keys
+stay private. Chromium rendering and vote export passed with a synthetic test
+vote, which was discarded. No human votes have been collected.
+
+Baseline pytest reported 878 passed, 6 skipped, 7 expected failures and the
+same 2 sandbox VLM listener and shaded-image web equivalence failures.
+Post-change pytest reported 879 passed, 6 skipped, 7 expected failures and the same 2 failures.
+See the real-design benchmark guide for the manifest and review procedure.
+
+## Font Substitute Finder
+
+Added a standalone web finder and a lettering-editor handoff for measured
+Google font substitutes. The index covers 170 source families and includes
+paired original and changed-text previews, conditional mean IoU and case counts.
+Adobe metadata is excluded from the visual recommendations. See
+`docs/TYPOGRAPHY-SUBSTITUTION-FINDER.md` for provenance and rebuild steps.
+
+The web build, TypeScript checks, focused tests and Chromium smoke pass,
+including the editor-to-finder return handoff. The baseline full pytest run
+reported 877 passed, 6 skipped, 7 expected failures and 2 failures in the
+sandbox VLM listener and shaded-image web equivalence tests. The post-change
+suite reported 878 passed, 6 skipped, 7 expected failures and the same 2
+failures. The new Python preview-alignment test passed.
+
+
+## Research Force tagline follow-up
+
+The detector now includes room for small trailing punctuation and returns
+pixel-aligned regions. Thin, tracked lines are fitted at up to native
+resolution. When the first font candidates fit poorly, the editor also tests
+available common local fonts. Uppercase spacing refinement now handles periods
+and commas.
+
+The local browser recovered the complete tagline, including its final period.
+Its estimated fit rose from 24% to 76% with Helvetica Neue. A separate SVG
+raster check for that installed family measured 67.8% without spacing offsets
+and 72.6% with them. The line remains outlined by default because the fit and
+outline ownership checks still flag it for review. The actual original font
+has not been established.
+
+Added `web/smoke/render-text-fit.mjs` for local SVG raster checks and
+`docs/GLYPH-RERANKER-EXPERIMENT.md` for a proposed character-aware training
+experiment using appropriately cleared specimens. No new model was trained.
+TypeScript, focused unit tests, Chromium reconstruction and all three
+real-logo browser cases passed. Full pytest reported 869 passed, 7 expected
+failures and the same two existing VLM sandbox and web-equivalence failures.
+
+## Automatic spacing refinement and real-logo checks
+
+The web fitter now tests bounded per-character horizontal adjustments for
+separated uppercase glyphs and short curved uppercase lines. It keeps changes
+only when the fitted ink-mask overlap improves. Font candidates are ranked
+using the refined estimate. The score is a model of the rendering, and does
+not certify the original font or Illustrator output.
+
+The browser benchmark now records missing lines and spacing gains on Research
+Force, Lantern and optional Wavestead. Investigation found that thin tracked
+taglines were split by colour clustering, and tall transparent wordmarks were
+filtered out. Detection now also considers contrast against a uniform border,
+joins aligned groups of letters across wider gaps, and allows taller pieces
+in transparent wide images. OCR crops can omit a neighbouring icon when the
+letter colour dominates. See [the benchmark guide](docs/REAL-DESIGN-BENCHMARK.md).
+
+The local browser recovered all five annotated lines, with punctuation
+ignored for detection matching. The final measured run estimated Lantern's
+spacing gains at 3.4 points for its curved heading and 8.6 for its straight
+line. Wavestead matched VAG Rounded at 94% estimated overlap. Research Force's
+tagline remained a weak 24% fit. A separate local
+check with the owner's supplied Wavestead font showed why colour filtering
+matters. Excluding the adjacent icon raised estimated overlap from 51.8% to
+94.9%. The font was loaded locally and was not added to the website.
+
+TypeScript, seven focused unit tests, the Chromium reconstruction workflow
+and the detection regressions passed. Full pytest reported 869 passed,
+7 expected failures and the same two existing VLM sandbox and web-equivalence
+failures. The private demo remains local.
+
+## Text review quality and corrections
+
+Automatic text proposals now leave outlines in place by default when the
+initial ink overlap is below 80%, OCR confidence is below 80, or the selected
+outline count looks implausible for the text length. These are conservative
+heuristics, not proof of font identity or outline ownership.
+
+Preview / adjust offers fitted font alternatives and per-character horizontal
+nudges for basic Latin text. Adjusted text requires explicit inclusion. The
+comparison is non-destructive until applied and can be undone. The displayed
+overlap is the initial fit score, which is not recomputed after a nudge.
+
+The private Lantern demo remains on the loopback build. The normal build uses
+the existing public-sized index. Typechecking and the new quality tests pass.
+Chromium verified the correction controls, explicit inclusion, comparison,
+apply and undo, and the existing lettering smoke tests passed. Full pytest
+reported 869 passed, 7 expected failures and the same two existing failures
+in the sandboxed VLM connection and web-equivalence property test.
+
+## Automatic reconstruction review
+
+The editor now fits detected lines in the background and builds a separate,
+non-destructive SVG comparison. Users can expand the comparison, move its
+source/proposal slider, include individual lines, apply the selection in one
+undoable step or retain the original outlines. Low overlap or OCR confidence
+is marked for review. Google font files may be requested during fitting.
+
+The loopback-only Lantern demo at http://127.0.0.1:8765/ uses the private
+17,230-style index. The normal build retains its 9,122-style index. Chromium
+verified preview, expansion, selection, apply and undo, plus the existing
+found-lines and editable-text flows. Typechecking passed. Full pytest reported
+869 passed, 7 expected failures and the same two existing VLM/web-equivalence
+failures. The private index remains unpublished.
+
+## Private automatic lettering demo
+
+The web editor now identifies found lettering in the background and offers
+review buttons with font suggestions. Ranking retains the closest matches and
+also includes usable installed or Google alternatives. Unavailable font names
+are grouped under a collapsed reference list.
+
+The private build at `out/fontid-cloud-merge-1/browser-build` uses the
+17,230-style candidate index and a one-click Lantern example. It is served
+locally on port 8765 during this session. The normal `web/dist` build retains
+its previous 9,122-style index. No private index was published.
+
+Chromium found both lines automatically. The reviewed SVG contains live
+`LANTERN` text on a path and live `VOTING LIBRARY` text. The selected
+substitutes scored 73% and 84% source ink overlap respectively. Those scores
+measure the fit, and do not establish the original font identity. The SVG
+references font families, so viewers need those fonts installed for the
+same appearance. See `out/fontid-cloud-merge-1/browser-demo` for the export
+and screenshots.
+
+TypeScript typechecking, three FontID tests, the Chromium lettering smoke test
+and the private one-click example all passed. Full pytest reported 869 passed,
+7 expected failures and the two previously recorded VLM/web-equivalence
+failures.
+
+## Cloud FontID merge 1
+
+Merged the 155 successful `missing-families-1` checkpoints into the local
+FontID dataset after backing up SQLite. Of 1,409 styles, 1,105 passed the glyph
+audit, 271 need review, 28 were duplicates and 5 had segmentation errors.
+The private candidate index adds 1,014 styles across 126 new family names,
+bringing the total to 17,230. The previous vectors and model are unchanged.
+
+On 60 independently typeset Google queries, both indexes scored 47 top-one
+and 56 top-five. On 30 short crops from the collected Adobe specimens, the
+candidate scored 19 top-one and 24 top-five. This is a source-specimen sanity
+check. See [the merge guide](docs/FONTID-CLOUD-MERGE.md) and
+`out/fontid-cloud-merge-1/validation.json`. The candidate is not deployed.
+The full pytest run reported 868 passed, 7 expected failures and the same
+2 existing sandbox/web-equivalence failures. The new index-selection test
+passed separately.
+
+## Real design benchmark
+
+Added a repeatable benchmark for Research Force, Lantern and optional Wavestead
+artwork. It compares PLATE and plain VTracer, renders SVGs, measures text ink
+alignment and Tesseract character errors, and optionally ranks fonts using the
+private FontID index. See [the benchmark guide](docs/REAL-DESIGN-BENCHMARK.md).
+
+The first three-logo run produced 595, 639 and 191 PLATE anchors versus
+2,098, 1,729 and 2,073 for VTracer. All five annotated text crops were read
+correctly by the Tesseract CLI. VAG Rounded ranked second for Wavestead.
+The traced SVGs contained no live text. The curved Lantern crop uses a manual
+transform. Results and rendered comparisons are in `out/real-design-benchmark`.
+
+Full pytest runs before and after the benchmark changes reported 865 and 868
+passing tests respectively, with 7 expected failures and 2 failures in each
+run. The existing VLM test could not bind a loopback socket in the sandbox.
+The existing web equivalence property test failed on `shaded.png` with compact
+settings in both runs. The three new benchmark tests passed.
+
+## Cloud font collection
+
+An isolated Cloudflare runner lives in `tools/font-scrape-cloud`. It reuses
+the Adobe scraper, schedules browser pages with a shared throttle, and writes
+per-family ZIP checkpoints to R2. The dataset helper creates a seed from a
+read-only SQLite backup and merges checkpoints into the existing dataset.
+The merge backs up SQLite and regenerates the label exports. Run it while
+the local scraper is stopped. The standalone merge test passes.
+
+The Wavestead Worker and private R2 bucket are deployed. A two-family cloud
+smoke run completed with 29 styles and zero reported errors. Import into a
+temporary dataset succeeded, and FontID prepared 29 atlases with zero errors.
+27 passed the glyph-quality flag and two were flagged for review. The optional
+curated export also produced 27 atlases with zero errors. The full
+collection has not been started. The quality audit and operating instructions
+are in the cloud tools directory.
+
+The existing dataset is large enough for a first private index. A live
+read-only snapshot had 9,848 styles from 1,353 families. The glyph parser
+flagged 2,147 styles for review and failed on 96. After skipping confirmed
+overlaps with the existing index and identical specimen PNGs within a family,
+7,094 styles were embedded with the trained Google model. The combined index
+in `out/fontid-adobe-preview` has 16,216 styles and stays local. The original
+index ranked the right family in the top five in 266 of 302 independently
+rendered queries, compared with 254 of 302 for the combined index. The
+combined index put the right family in the top five for 188 of 200 synthetic
+Adobe queries made from the collected glyphs.
+
+The public Adobe browse pages offer a faster way to collect one specimen per
+family. Two logged-out pages yielded 47 distinct specimens with verified
+loaded fonts, with page times of 8.8 and 28.4 seconds. One preview failed to
+load in time. This pass can broaden family coverage before collecting all
+styles and axes. The default browse specimen retrieved the correct family in
+the top five for 12 of 21 families already represented in the combined index.
+It needs more validation as a family shortlist. The Cloudflare container now
+supports browse collection with per-page checkpoints. A three-page cloud pilot
+saved 72 previews, of which 68 passed glyph segmentation, two were flagged for
+review and two failed. The exporter extracts the displayed style and foundry
+from Adobe's embedded card metadata. The catalog run is active as
+`browse-pilot-1`, resuming from those three pages toward page 231. Its results
+export to a separate FontID dataset. The clean pilot export produced 70
+atlases with two segmentation errors. The catalog run has saved additional
+pages in R2. The local collector was still running at the earlier snapshot
+and was absent at the latest process check.
+
+Incremental local sync now records imported cloud pages in
+`out/fontid-browse-sync/browse.sqlite`, deduplicates by family slug and
+atomically regenerates labels.csv. Two consecutive syncs imported 25 pages
+and then zero, with 599 distinct local previews. The full-style dataset stays
+separate. Five cloud-tool unit tests pass.
+
+The catalog run finished with 229 saved pages and 5,298 distinct previews.
+Pages 230 and 231 returned HTTP 200 with zero cards on a separate check.
+After syncing, 1,385 families had both a preview and a local full collection.
+The local collection covered another 42 families. Of the remaining 363
+sitemap families, 50 were marked gone and 313 pending. The pending families
+were queued in the cloud family collector as `missing-families-1`.
+
+The full PLATE suite reported 865 passed, 7 expected failures and 2 failures.
+The sandbox denied the mock VLM server's loopback bind. The web equivalence
+failure reproduces with shaded.png and a compact preset, four colors and 2x
+upscaling. OpenCV's unseeded k-means produced different SVGs on successive
+calls. Resetting its RNG before each call made the SVGs equal. Core conversion
+code was unchanged in this session.
+
 ## Remove background knocks out holes too — 2026-12-20
 
 `remove_background` now also makes background-coloured holes inside the artwork
@@ -2693,3 +2937,49 @@ Spike done-definition: MET (amended by owner decision)
 - Fix: new `strokes._oblique_flat_cut` (tries 35-145 degrees off the axis, strokes >= 6 px wide only) used by `fit_stroke` and `_refit_exposed_curve`; `fit_stroke` falls back to the mask outline when there is no coverage contour.
 - Test: `test_slanted_flat_ring_ends_are_not_given_upturned_round_caps`. 60-sample default-config run: 3 changed (logo_plate slightly better, Lantern and Research Force unchanged in error), none worse. Rebuilt wheel is in web/dist.
 - Follow-up: the browser's "Logo with small text (2x)" preset still hooked the ring ends, because the flat-cut tolerances were fixed in pixels and a 2x analysis doubles the stroke width and its edge noise. `_oblique_flat_cut` now scales its window and residual with the stroke width (`test_oblique_flat_cut_tolerances_scale_with_stroke_width`). Verified in the web build with headless Chromium on the Lantern JPEG, all presets.
+
+## Glyph-aware reranker pilot
+- Trained a small optional PyTorch glyph encoder on 120 local Google Fonts OFL families and evaluated on 40 held-out families. No Adobe specimens were used.
+- On 320 synthetic same-character queries, pilot top-one/top-five was 86.88%/99.38%, versus 83.75%/96.56% for FontID. FontID targets words, so this is a narrow comparison.
+- Real-logo suggestions remain unverified and sometimes ambiguous. ONNX export passed a CPU parity check. The prototype is not integrated into the website.
+- See `docs/GLYPH-RERANKER-EXPERIMENT.md` for scope and reproduction. Next measure labeled real words against the full index before considering deployment.
+- Full core test run after the pilot reported 869 passed, 7 expected failures and 2 failures. The failures match the baseline environment's loopback permission error in the VLM test and the existing shaded-image web equivalence mismatch. Both remain unresolved. The two optional training-environment unit tests pass separately.
+
+## Full-index glyph reranking bake-off
+- Compared FontID, glyph-only and combined ranking on 200 pilot-held-out Google families using rendered, JPEG-degraded words and the 17,230-style index. Local atlases mapped to 9,707 styles; 145 queries could be split for reranking.
+- Family top-one/top-five counts were 138/165 for FontID, 133/165 for glyph-only and 138/167 for combined. Combined fitted word IoU was 0.663 versus 0.660 on 196 paired queries.
+- Real Research Force, Lantern and Wavestead checks lacked verified original labels and had limited atlas coverage or segmentation failures. No browser integration was made. See `docs/GLYPH-RERANKER-EXPERIMENT.md` and the local `out/glyph-full-bakeoff/results.json`.
+- Full pytest before and after the bake-off reported 869 passed, 7 expected failures and the same two failures (VLM loopback permission and shaded-image web equivalence). Afterward, six optional training tests skipped in core; the four new bake-off tests passed in the separate training environment. `git diff --check` passed.
+
+## Typography substitution release candidate
+- Added a local exporter and validator for a versioned Parquet research dataset.
+- The candidate contains 100 Google Fonts OFL source faces, 100 synthetic wordmark cases and 300 fitted alternatives, with live SVG text, PNG previews, rewritten references, checksums and a browsable gallery.
+- Source-family splits, exact font hashes and fit transforms are recorded. Human judgments and application round-trip checks remain to be collected.
+- Adobe specimens are excluded from this candidate. Publication rights and a dataset license remain to be determined. No external release was made.
+- Added the Adobe metadata catalog to a separate local release candidate at `out/typography-v0.1.0-adobe`. It contains 11,817 records with source links and axis values, and excludes specimen images and font binaries. The release validator passed.
+
+## Typography Atlas explorer
+- Added a local responsive explorer at `out/typography-atlas.html`, generated from the Adobe-inclusive release. It supports catalog search, axis filtering, wordmark comparisons, rewrite previews and editable SVG links.
+- The explorer script passes JavaScript syntax and simulated interaction checks. Chromium visual verification was blocked by the sandbox's Mach port permission.
+
+## Typography release candidate packaging
+- Packaged `out/typography-v1.0.0-rc.1` with Adobe metadata, specimen table, schema, citation, scoped license, changelog, notebook, gallery and interactive Atlas.
+- Release validation passed and the standalone scorer reproduced all 600 ink IoU measurements exactly. External publication, dataset licensing and application round-trip verification remain open.
+
+## Expanded typography review pilot
+- Generated 3,535 cases and 10,605 fits from 200 Google Fonts source faces across 18 phrase pairs. Cases with unsupported characters were omitted. Source families stay in one split.
+- The expanded Atlas at `out/typography-expanded-review.html` supports verdicts, transform and text corrections, SVG downloads, browser-local storage and JSONL import/export. The review importer produces a separate Parquet table.
+- All 21,210 ink IoU measurements reproduced exactly. On 714 test cases, the best rewrite candidate differed from rank one in 291 cases. See `out/typography-expanded-analysis.json` and `docs/TYPOGRAPHY-REVIEW.md`.
+- The explorer passed JavaScript syntax and simulated interaction checks. Browser visual verification remains blocked by the sandbox's Chromium Mach port permission. Human reviews and real-logo evaluations remain open.
+- The Adobe-inclusive expanded release passed checksum and structural validation. Full pytest finished with 869 passed, 6 skipped, 7 expected failures and the same two previously observed failures: loopback bind permission and shaded-image web equivalence. `git diff --check` passed.
+
+## Typography release candidates
+- Prepared local `1.0.0-rc.2` candidates with and without the separate Adobe metadata catalog. Both passed checksum and structural validation. Neither was uploaded.
+- Built `out/typography-rc2-core-review.html` and documented release gates and the next rewrite-aware evaluation in `docs/TYPOGRAPHY-RELEASE-PLAN.md`.
+- Full pytest reported 872 passed, 6 skipped, 7 expected failures and the same two existing failures (loopback bind permission and shaded-image web equivalence). The new packaging tests passed.
+
+## Typography publication and rewrite ranking
+- Published 1.0.0-rc.2 on [Hugging Face](https://huggingface.co/datasets/digitaldefiance/typography-substitution-benchmark) and [Zenodo](https://doi.org/10.5281/zenodo.25516797). CC BY 4.0 covers original materials to the extent of Digital Defiance's rights; tools remain MIT and third-party rights are excluded. The archived bundle predates the license clarification, which is recorded in the public card and Zenodo metadata.
+- Tested an original-image-only rewrite ranker on 714 held-out cases. Rewrite IoU moved from .47777 to .47806, with a family-bootstrap interval spanning zero. No browser integration was made.
+- Prepared a [blinded review packet](out/typography-blind-review/index.html) with 60 cases. Keep the separate key private until voting ends. See [the experiment and review instructions](docs/TYPOGRAPHY-REWRITE-RANKING.md).
+- Post-change pytest reported 877 passed, 6 skipped, 7 expected failures and the same two baseline failures (loopback bind permission and shaded-image web equivalence). The review interaction and export passed simulated checks.

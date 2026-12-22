@@ -1,5 +1,8 @@
 import type { ConvertResult, LayerInfo } from "./protocol.js";
 import type { FontSources } from "./png-export.js";
+import type { FontHit } from "./fontid.js";
+import { assessTextFit, shiftCharacter } from "./letter-quality.js";
+import { localFontFallbacks } from "./font-fallback.js";
 import { arcFromFields, arcPath, arcStartOffset, arcToFields, cropLine, detectArc, detectStraight, findLineCandidates, fitFonts, fitOnArc, fontFamily, lineLetterImage, lineOcrCanvas, onArcBand, onLineBand, regionTarget, unrollArc, unrollArcImage } from "./text-fit.js";
 import type { Arc, ArcDetection, FontChoice, Region, TextFit, LineDetection, LineCandidate } from "./text-fit.js";
 
@@ -27,6 +30,17 @@ interface Run {
 interface TextRevision {
   result: ConvertResult;
   runs: Map<string, Run>;
+}
+interface FoundLine {
+  region: Region;
+  words: string;
+  confidence: number;
+  fontHits?: Promise<FontHit[]>;
+  suggestion?: string;
+  proposal?: { fields: Run["fields"]; score: number; outlines: Set<string>; included: boolean;
+    alternatives: { fields: Run["fields"]; score: number; unrefinedScore: number }[];
+    unrefinedScore: number; fontIndex: number; adjusted: boolean;
+    detection: ArcDetection | null; straight: LineDetection | null };
 }
 
 function element(doc: Document, tag: string, attrs: Record<string, string> = {}) {
@@ -62,6 +76,64 @@ function base64(buffer: ArrayBuffer) {
   return btoa(binary);
 }
 
+function textGroup(doc: Document, id: string, fields: Run["fields"]) {
+  const words = fields.words.trim().replace(/\s+/g, " ");
+  const wrapped = element(doc, "g", { id, "data-name": words });
+  const text = element(doc, "text", { "data-name": "Live text", fill: fields.colour,
+    "font-family": fields.family, "font-size": fields.size, "font-weight": fields.weight,
+    "font-style": fields["font-style"] || "normal", "letter-spacing": fields.tracking, "font-kerning": "normal" });
+  let run = text;
+  const x = Number(fields.x), baseline = Number(fields.baseline);
+  const arc = arcFromFields(Number(fields.curve), fields.arc);
+  if (arc) {
+    const pathId = `${id}-baseline`;
+    const defs = element(doc, "defs");
+    defs.append(element(doc, "path", { id: pathId, d: arcPath(arc) }));
+    wrapped.append(defs);
+    run = element(doc, "textPath", { href: `#${pathId}`,
+      startOffset: String(Math.round(arcStartOffset(arc, x) * 100) / 100) });
+    run.setAttributeNS(XLINK, "xlink:href", `#${pathId}`);
+    text.append(run);
+  } else {
+    text.setAttribute("x", String(x));
+    text.setAttribute("y", String(baseline));
+  }
+  const spacing = fields.spacing.trim();
+  if (spacing && /^-?\d+(?:\.\d+)?(?:[ ,]+-?\d+(?:\.\d+)?)*$/.test(spacing)) {
+    const span = element(doc, "tspan", { dx: spacing.replaceAll(",", " ") });
+    run.append(span);
+    run = span;
+  }
+  run.textContent = words;
+  wrapped.append(text);
+  return wrapped;
+}
+
+/** Replace only the selected outline nodes, retaining the rest of the artwork. */
+function insertTextGroup(doc: Document, id: string, fields: Run["fields"], ids: Set<string>) {
+  const root = doc.documentElement;
+  const nodes = Array.from(root.querySelectorAll(SHAPES)).filter(node => ids.has(node.id) && !node.closest("defs"));
+  if (!nodes.length) return false;
+  const group = textGroup(doc, id, fields);
+  group.setAttribute("data-plate-text", "");
+  group.setAttributeNS(ADOBE, "i:layer", "yes");
+  group.setAttributeNS(INK, "inkscape:groupmode", "layer");
+  group.setAttributeNS(INK, "inkscape:label", fields.words);
+  let top = nodes.at(-1)!;
+  while (top.parentElement && top.parentElement !== root) top = top.parentElement;
+  top.after(group);
+  for (const node of nodes) {
+    let parent = node.parentElement;
+    node.remove();
+    while (parent && parent !== root && parent.localName === "g" && !parent.children.length) {
+      const next = parent.parentElement;
+      parent.remove();
+      parent = next;
+    }
+  }
+  return true;
+}
+
 function layerTree(root: Element): LayerInfo[] {
   return Array.from(root.children).filter(node => node.localName !== "defs" && node.localName !== "style")
     .map((node, order) => ({
@@ -88,11 +160,14 @@ export class TextEditor {
   private ocrBusy = false;
   private fontSearch = 0;
   private googleFamilies = new Set<string>();
+  private finderWindow: Window | null = null;
   private detection: ArcDetection | null = null;
   /** The letters of a straight line, apart from other shapes in the box. */
   private straight: LineDetection | null = null;
   /** Lines of lettering PLATE found by itself, confirmed by reading them. */
-  private found: { region: Region; words: string }[] = [];
+  private found: FoundLine[] = [];
+  private correcting: FoundLine | null = null;
+  private character = 0;
   private foundKey = "";
   private scanning = 0;
   private lastCurve = 0;
@@ -115,6 +190,11 @@ export class TextEditor {
           const option = doc.createElement("option");
           option.value = family;
           list?.append(option);
+        }
+        const params = new URLSearchParams(doc.defaultView?.location.search);
+        const family = params.get("substitute");
+        if (family && this.googleFamilies.has(family)) {
+          this.chooseSubstitute(family, params.get("weight"), params.get("style"));
         }
       }).catch(() => {});
     this.resize = new ResizeObserver(() => this.paint());
@@ -142,8 +222,67 @@ export class TextEditor {
     this.button("ocr").addEventListener("click", () => void this.ocr(), options);
     this.button("fit").addEventListener("click", () => this.fit(false), options);
     this.button("suggest").addEventListener("click", () => void this.findGoogleFonts(true), options);
+    this.button("substitutions").addEventListener("click", () => {
+      const url = new URL("./substitutions.html", import.meta.url);
+      url.searchParams.set("font", this.family);
+      url.searchParams.set("from", "editor");
+      this.finderWindow = doc.defaultView?.open(url.href, "_blank") ?? null;
+      if (!this.finderWindow) this.status("Allow pop-ups to open the font finder.");
+    }, options);
+    doc.defaultView?.addEventListener("message", event => {
+      if (event.origin !== doc.location.origin || event.source !== this.finderWindow) return;
+      const data: unknown = event.data;
+      if (!data || typeof data !== "object") return;
+      const message = data as Record<string, unknown>;
+      if (message.type !== "plate:substitute" || typeof message.family !== "string" ||
+          !this.googleFamilies.has(message.family)) return;
+      this.chooseSubstitute(message.family, typeof message.weight === "string" ? message.weight : null,
+        typeof message.style === "string" ? message.style : null);
+    }, options);
     this.button("apply").addEventListener("click", () => this.apply(), options);
     this.button("undo").addEventListener("click", () => this.undo(), options);
+    this.button("accept-proposals").addEventListener("click", () => this.acceptProposals(), options);
+    this.button("close-correction").addEventListener("click", () => this.closeCorrection(), options);
+    this.button("use-corrected").addEventListener("click", () => {
+      if (this.correcting?.proposal) this.correcting.proposal.included = true;
+      this.closeCorrection();
+    }, options);
+    this.button("letter-left").addEventListener("click", () => this.shiftLetter(-1), options);
+    this.button("letter-right").addEventListener("click", () => this.shiftLetter(1), options);
+    this.button("letter-reset").addEventListener("click", () => {
+      const proposal = this.correcting?.proposal;
+      if (!proposal) return;
+      proposal.fields.spacing = proposal.alternatives[proposal.fontIndex]!.fields.spacing;
+      proposal.adjusted = false;
+      proposal.included = false;
+      this.showReview();
+    }, options);
+    this.input("correction-font").addEventListener("change", () => {
+      const proposal = this.correcting?.proposal;
+      const index = Number(this.input("correction-font").value);
+      const choice = proposal?.alternatives[index];
+      if (!proposal || !choice) return;
+      proposal.fields = { ...choice.fields };
+      proposal.score = choice.score;
+      proposal.unrefinedScore = choice.unrefinedScore;
+      proposal.fontIndex = index;
+      proposal.adjusted = false;
+      proposal.included = false;
+      this.showReview();
+    }, options);
+    this.button("select-all-proposals").addEventListener("click", () => {
+      for (const line of this.found) if (line.proposal && !this.keptRun(line.region)) line.proposal.included = true;
+      this.showReview();
+    }, options);
+    this.input("compare").addEventListener("input", () => this.moveCompare(), options);
+    const reviewDialog = this.shell.querySelector<HTMLDialogElement>("[data-review-dialog]")!;
+    const reviewPanel = this.shell.querySelector<HTMLElement>("[data-reconstruction-review]")!;
+    this.button("expand-review").addEventListener("click", () => {
+      reviewDialog.append(reviewPanel);
+      reviewDialog.showModal();
+    }, options);
+    this.button("close-review").addEventListener("click", () => reviewDialog.close(), options);
+    reviewDialog.addEventListener("close", () => reviewDialog.before(reviewPanel), options);
     const picker = this.input("font-picker");
     for (const family of this.availableFonts()) {
       const option = doc.createElement("option");
@@ -205,7 +344,7 @@ export class TextEditor {
   /** Shown ahead of every status while working on a line PLATE moved to by itself. */
   private notice = "";
   private status(message: string) {
-    this.shell.querySelector("[role=status]")!.textContent = this.notice ? `${this.notice} ${message}` : message;
+    this.shell.querySelector("[data-text-status]")!.textContent = this.notice ? `${this.notice} ${message}` : message;
   }
   private number(name: string) {
     const input = this.input(name);
@@ -254,6 +393,7 @@ export class TextEditor {
   }
 
   reset(result: ConvertResult | null) {
+    this.correcting = null;
     this.generation++;
     this.notice = "";
     this.root = result;
@@ -272,6 +412,14 @@ export class TextEditor {
     this.paint();
     this.mark();
     this.showRuns();
+    if (!result) {
+      this.scanning++;
+      this.found = [];
+      this.foundKey = "";
+      this.shell.querySelector<HTMLElement>("[data-reconstruction-progress]")!.hidden = true;
+    }
+    this.showProposals();
+    this.showReview();
     this.status("");
     if (result) void this.scan();
   }
@@ -288,10 +436,18 @@ export class TextEditor {
       return;
     }
     const key = fingerprint(img);
-    if (key === this.foundKey) { this.paint(); return; }
+    if (key === this.foundKey) {
+      for (const line of this.found) if (line.proposal) {
+        line.proposal.outlines = this.selectionFor(line.region, line.proposal.detection, line.proposal.straight);
+      }
+      this.paint(); this.showProposals(); this.showReview(); return;
+    }
     const ticket = ++this.scanning;
     this.foundKey = key;
     this.found = [];
+    this.shell.querySelector<HTMLElement>("[data-reconstruction-progress]")!.hidden = true;
+    this.showProposals();
+    this.showReview();
     let candidates: LineCandidate[];
     try { candidates = findLineCandidates(img); } catch { return; }
     const strips: { candidate: LineCandidate; canvas: HTMLCanvasElement }[] = [];
@@ -311,16 +467,337 @@ export class TextEditor {
         // Rays, dashes and ornaments read as a few stray characters, if anything.
         const plausible = letters >= 2 && letters >= 0.5 * candidate.pieces && letters <= 2.5 * candidate.pieces &&
           confidence >= (candidate.uniform ? 88 : 50);
-        return plausible ? [{ region: candidate.region, words: words.slice(0, 140) }] : [];
+        return plausible ? [{ region: candidate.region, words: words.slice(0, 140), confidence }] : [];
       }).sort((a, b) => a.region.y - b.region.y || a.region.x - b.region.x);
     } catch {
       return;
     }
     this.paint();
+    this.prepareProposals(img, ticket);
     if (!this.region && this.found.length) {
       this.status(`Found ${this.found.length} ${this.found.length === 1 ? "line" : "lines"} of lettering. ` +
         "Click one in Source to start, or draw a box around anything it missed.");
     } else if (!this.region) this.status("");
+  }
+
+  /** Identify each detected line in the background, one inference at a time. */
+  private prepareProposals(img: HTMLImageElement, ticket: number) {
+    this.showProposals();
+    if (!this.found.length) return;
+    const progress = this.shell.querySelector<HTMLElement>("[data-reconstruction-progress]")!;
+    const total = this.found.length;
+    let completed = 0;
+    progress.hidden = false;
+    progress.textContent = `Fitting detected lines 0 of ${total}…`;
+    const ready = fetch(new URL("./fonts/fontid/available.json", import.meta.url))
+      .then(r => r.ok ? r.json() as Promise<{ available: boolean }> : { available: false })
+      .then(async state => state.available ? import(/* @vite-ignore */ new URL("./fontid.js", import.meta.url).href) as
+        Promise<typeof import("./fontid.js")> : null).catch(() => null);
+    let previous = Promise.resolve();
+    const usable = new Set([...this.googleFamilies, ...this.availableFonts()]);
+    for (const line of this.found) {
+      line.fontHits = previous.then(async () => {
+        const module = await ready;
+        if (!module || ticket !== this.scanning) return [];
+        const canvas = this.fontCanvas(img, line.region);
+        return canvas ? module.identify(canvas, usable) : [];
+      }).catch(() => []);
+      previous = line.fontHits.then(async hits => {
+        if (ticket !== this.scanning) return;
+        line.suggestion = hits.find(hit => usable.has(hit.family_name))?.family_name ?? "";
+        this.showProposals();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const faces = await this.loadChoices(hits);
+        if (ticket !== this.scanning) return;
+        const fallback = this.availableFonts().slice(0, 6).flatMap(family =>
+          ["400", "700"].map(weight => ({ family, weight })));
+        this.fitProposal(img, line, faces.length ? faces : fallback);
+        if (!line.suggestion && line.proposal) line.suggestion = line.proposal.fields.family;
+        this.showProposals();
+        this.showReview();
+      }).catch(() => { if (ticket === this.scanning) this.showReview(); }).then(() => {
+        if (ticket !== this.scanning) return;
+        completed++;
+        progress.textContent = `Fitting detected lines ${completed} of ${total}…`;
+        progress.hidden = completed === total;
+      });
+    }
+  }
+
+  private fontCanvas(image: HTMLImageElement, region: Region) {
+    const arc = detectArc(image, region);
+    if (arc) return unrollArcImage(image, region, arc);
+    const straight = detectStraight(image, region);
+    return straight ? lineLetterImage(image, region, straight) : cropLine(image, region, 1024).canvas;
+  }
+
+  private async loadChoices(candidates: FontHit[]): Promise<FontChoice[]> {
+    const installed = new Set(candidates.map(hit => hit.family_name).filter(family => this.installed(family)));
+    const usable = (hit: FontHit) => installed.has(hit.family_name) || this.googleFamilies.has(hit.family_name);
+    const { loadGoogleFace } = await import("./google-fonts.js");
+    const loaded = await Promise.all(candidates.filter(usable).slice(0, 4).map(async hit => {
+      const name = hit.style_name.toLowerCase();
+      const weight = /black|heavy/.test(name) ? "900" : /extra.?bold/.test(name) ? "800" :
+        /semi.?bold/.test(name) ? "600" : /bold/.test(name) ? "700" :
+        /medium/.test(name) ? "500" : /light/.test(name) ? "300" : "400";
+      const face: FontChoice = { family: hit.family_name, weight, style: /italic|oblique/.test(name) ? "italic" : "normal" };
+      if (installed.has(hit.family_name)) return face;
+      try { await loadGoogleFace(face); return face; } catch { return null; }
+    }));
+    return loaded.filter((face): face is FontChoice => face !== null);
+  }
+
+  private selectionFor(region: Region, detection: ArcDetection | null, straight: LineDetection | null) {
+    const ids = new Set<string>();
+    for (const node of this.svgPane.querySelectorAll<SVGGraphicsElement>(SHAPES)) {
+      if (node.closest("defs, [data-plate-text]")) continue;
+      const box = node.getBBox();
+      if (!contains(region, box)) continue;
+      if (detection ? onArcBand(detection.arc, detection.height, detection.span, box) :
+        straight ? onLineBand(straight, box) : true) ids.add(node.id);
+    }
+    return ids;
+  }
+
+  private fitProposal(image: HTMLImageElement, line: FoundLine, choices: FontChoice[]) {
+    if (!choices.length || !line.words) return;
+    const detection = detectArc(image, line.region);
+    const straight = detection ? null : detectStraight(image, line.region);
+    let fits: TextFit[], colour: string;
+    if (detection) {
+      const ranked = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, choices, true);
+      fits = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, ranked.slice(0, 4));
+      colour = detection.colour;
+    } else {
+      const result = fitFonts(image, line.region, line.words, choices, straight?.target, straight?.colour);
+      fits = result.fits;
+      colour = straight?.colour ?? result.colour;
+      if (straight && (fits[0]?.score ?? 0) < .8) {
+        const fallback = localFontFallbacks(choices, this.availableFonts(), fits[0]?.score ?? 0);
+        if (fallback.length) {
+          const extra = fitFonts(image, line.region, line.words, fallback, straight.target, straight.colour);
+          fits = [...fits, ...extra.fits].sort((a, b) => b.score - a.score);
+        }
+      }
+    }
+    const best = fits[0];
+    if (!best) return;
+    const outlines = this.selectionFor(line.region, detection, straight);
+    if (!outlines.size) return;
+    const n = (value: number) => String(Math.round(value * 100) / 100);
+    const seen = new Set<string>();
+    const alternatives = fits.filter(fit => {
+      const key = `${fit.family}|${fit.weight}|${fit.style ?? "normal"}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 4).map(fit => ({
+      fields: {
+        words: line.words, family: fit.family, weight: fit.weight, "font-style": fit.style ?? "normal",
+        size: n(fit.size), tracking: n(fit.tracking), x: n(fit.x), baseline: n(fit.baseline),
+        curve: n(fit.curve ?? 0), arc: fit.arc ?? "", colour, spacing: fit.offsets.map(n).join(", "),
+      },
+      score: fit.score,
+      unrefinedScore: fit.unrefinedScore ?? fit.score,
+    }));
+    const first = alternatives[0]!;
+    const quality = assessTextFit(best.score, line.confidence, outlines.size, line.words);
+    line.proposal = { fields: { ...first.fields }, score: best.score, outlines, included: quality.eligible,
+      alternatives, unrefinedScore: first.unrefinedScore, fontIndex: 0, adjusted: false, detection, straight };
+  }
+
+  private showProposals() {
+    const list = this.shell.querySelector("[data-found-proposals]")!;
+    list.replaceChildren();
+    for (const line of this.found) {
+      if (this.keptRun(line.region)) continue;
+      const button = this.shell.ownerDocument.createElement("button");
+      button.type = "button";
+      const font = line.suggestion ? ` · ${line.suggestion}` : "";
+      button.textContent = `Review “${line.words}”${font}`;
+      button.addEventListener("click", () => this.pick(line));
+      list.append(button);
+    }
+  }
+
+  /** Build a non-destructive preview from the same outline ownership used on apply. */
+  private reviewDocument(previewCorrection = false) {
+    const current = this.rendered();
+    if (!current) return null;
+    const doc = new DOMParser().parseFromString(current.svg, "image/svg+xml");
+    const runs = new Map(this.drafts.at(-1)?.runs);
+    const used = new Set<string>();
+    let count = 0;
+    for (const [index, line] of this.found.entries()) {
+      const proposal = line.proposal;
+      if (!proposal || (!proposal.included && !(previewCorrection && this.correcting === line)) ||
+        this.keptRun(line.region) || [...proposal.outlines].some(id => used.has(id))) continue;
+      if ([...proposal.outlines].some(id => !doc.getElementById(id))) continue;
+      let id = `plate-auto-text-${index + 1}`;
+      while (doc.getElementById(id) || doc.getElementById(`${id}-baseline`)) id += "-run";
+      if (!insertTextGroup(doc, id, proposal.fields, proposal.outlines)) continue;
+      for (const outline of proposal.outlines) used.add(outline);
+      runs.set(id, { region: line.region, fields: proposal.fields, embedded: false });
+      count++;
+    }
+    return { doc, runs, count, current };
+  }
+
+  private moveCompare() {
+    const host = this.shell.querySelector<HTMLElement>("[data-reconstruction-svg]")!;
+    host.style.clipPath = `inset(0 0 0 ${this.number("compare")}%)`;
+    this.input("compare").setAttribute("aria-valuetext", `${this.number("compare")}% source`);
+  }
+
+  private closeCorrection() {
+    this.correcting = null;
+    this.showReview();
+  }
+
+  private shiftLetter(direction: number) {
+    const proposal = this.correcting?.proposal;
+    if (!proposal || !/^[\x20-\x7e]+$/.test(proposal.fields.words)) return;
+    const step = Math.max(.1, Number(proposal.fields.size) * .01);
+    proposal.fields.spacing = shiftCharacter(proposal.fields.words, proposal.fields.spacing, this.character, direction * step);
+    proposal.adjusted = true;
+    proposal.included = false;
+    this.showReview();
+  }
+
+  private showCorrection() {
+    const section = this.shell.querySelector<HTMLElement>("[data-letter-correction]")!;
+    const line = this.correcting;
+    const proposal = line?.proposal;
+    section.hidden = !proposal;
+    if (!line || !proposal) return;
+    const doc = this.shell.ownerDocument;
+    section.querySelector("[data-correction-title]")!.textContent = `Adjust “${line.words}”`;
+    const picker = this.shell.querySelector<HTMLSelectElement>('[data-text="correction-font"]')!;
+    if (picker.options.length !== proposal.alternatives.length ||
+      Array.from(picker.options).some((option, i) => option.textContent !==
+        `${proposal.alternatives[i]!.fields.family} · ${proposal.alternatives[i]!.fields.weight} · ${proposal.alternatives[i]!.fields["font-style"]}`)) {
+      picker.replaceChildren(...proposal.alternatives.map((choice, i) => {
+        const option = doc.createElement("option");
+        option.value = String(i);
+        option.textContent = `${choice.fields.family} · ${choice.fields.weight} · ${choice.fields["font-style"]}`;
+        return option;
+      }));
+    }
+    picker.value = String(proposal.fontIndex);
+    const choices = section.querySelector<HTMLElement>("[data-letter-choices]")!;
+    const words = proposal.fields.words;
+    const supported = /^[\x20-\x7e]+$/.test(words);
+    if (choices.dataset.words !== words) {
+      choices.dataset.words = words;
+      choices.replaceChildren();
+      if (supported) Array.from(words).forEach((letter, i) => {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.textContent = letter === " " ? "␣" : letter;
+        button.setAttribute("aria-label", `Character ${i + 1}: ${letter === " " ? "space" : letter}`);
+        button.addEventListener("click", () => { this.character = i; this.showCorrection(); });
+        choices.append(button);
+      });
+    }
+    for (const [i, button] of Array.from(choices.querySelectorAll("button")).entries()) {
+      button.setAttribute("aria-pressed", String(i === this.character));
+    }
+    this.button("letter-left").disabled = !supported;
+    this.button("letter-right").disabled = !supported;
+    this.button("letter-reset").disabled = !proposal.adjusted;
+    const step = Math.round(Math.max(.1, Number(proposal.fields.size) * .01) * 100) / 100;
+    section.querySelector("[data-correction-hint]")!.textContent = supported
+      ? `Select a character and nudge it by ${step} SVG units. Other characters stay in place.`
+      : "Character nudging is available for basic Latin text. You can still choose a font.";
+  }
+
+  private showReview(rebuildLines = true) {
+    const panel = this.shell.querySelector<HTMLElement>("[data-reconstruction-review]")!;
+    const lines = this.found.filter(line => line.proposal && !this.keptRun(line.region));
+    const image = this.image();
+    panel.hidden = !lines.length || !image?.naturalWidth || !this.rendered();
+    if (panel.hidden || !image) {
+      this.correcting = null;
+      this.shell.querySelector<HTMLElement>("[data-letter-correction]")!.hidden = true;
+      const dialog = this.shell.querySelector<HTMLDialogElement>("[data-review-dialog]")!;
+      if (dialog.open) dialog.close();
+      return;
+    }
+    const doc = this.shell.ownerDocument;
+    if (this.correcting && !lines.includes(this.correcting)) this.correcting = null;
+    const source = panel.querySelector<HTMLImageElement>("[data-reconstruction-source]")!;
+    if (source.src !== image.src) source.src = image.src;
+    const stage = panel.querySelector<HTMLElement>(".reconstruction-stage")!;
+    stage.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`;
+    stage.style.setProperty("--image-ratio", String(image.naturalWidth / image.naturalHeight));
+    if (rebuildLines) {
+      const list = panel.querySelector("[data-reconstruction-lines]")!;
+      list.replaceChildren();
+      for (const line of lines) {
+        const proposal = line.proposal!;
+        const row = doc.createElement("div");
+        row.className = "reconstruction-line";
+        const label = doc.createElement("label");
+        const check = doc.createElement("input");
+        check.type = "checkbox";
+        check.checked = proposal.included;
+        check.addEventListener("change", () => {
+          proposal.included = check.checked;
+          this.showReview(false);
+        });
+        const score = Math.floor(proposal.score * 100);
+        const quality = assessTextFit(proposal.score, line.confidence, proposal.outlines.size, line.words);
+        const warning = proposal.adjusted ? " · Spacing adjusted, review needed" :
+          quality.eligible ? "" : ` · Review suggested (${quality.reasons.join(", ")})`;
+        label.dataset.fitOverlap = String(proposal.score);
+        label.dataset.unrefinedOverlap = String(proposal.unrefinedScore);
+        const gain = Math.max(0, (proposal.score - proposal.unrefinedScore) * 100);
+        label.title = `Estimated overlap before manual adjustments. Automatic spacing gain: ${gain.toFixed(1)} percentage points.`;
+        label.append(check, doc.createTextNode(`“${line.words}” · ${proposal.fields.family} · ${score}% estimated ink overlap${warning}`));
+        const adjust = doc.createElement("button");
+        adjust.type = "button";
+        adjust.textContent = "Preview / adjust";
+        adjust.addEventListener("click", () => {
+          this.correcting = line;
+          this.character = 0;
+          this.showReview();
+        });
+        row.append(label, adjust);
+        list.append(row);
+      }
+    }
+    this.showCorrection();
+    const host = panel.querySelector<HTMLElement>("[data-reconstruction-svg]")!;
+    const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+    const style = doc.createElement("style");
+    style.textContent = ":host{display:block;background:white}svg{display:block;width:100%;height:100%}";
+    const review = this.reviewDocument(true);
+    if (review) shadow.replaceChildren(style, doc.importNode(review.doc.documentElement, true));
+    this.button("accept-proposals").disabled = !review?.count || Boolean(this.correcting && !this.correcting.proposal?.included);
+    this.moveCompare();
+  }
+
+  private acceptProposals() {
+    const review = this.reviewDocument();
+    if (!review?.count) return;
+    const result = { ...review.current, svg: new XMLSerializer().serializeToString(review.doc),
+      layers: layerTree(review.doc.documentElement) };
+    this.drafts.push({ result, runs: review.runs });
+    this.generation++;
+    this.fontSearch++;
+    this.notice = "";
+    this.region = null;
+    this.editing = null;
+    this.selected.clear();
+    this.update(result, true);
+    this.mark();
+    this.paint();
+    this.showRuns();
+    this.showProposals();
+    this.showReview();
+    const dialog = this.shell.querySelector<HTMLDialogElement>("[data-review-dialog]")!;
+    if (dialog.open && this.shell.querySelector<HTMLElement>("[data-reconstruction-review]")!.hidden) dialog.close();
+    this.status(`Applied ${review.count} ${review.count === 1 ? "line" : "lines"} as editable text. Undo text edit restores the outlines.`);
   }
 
   /** A straightened, letters-only image of the line in a region, for reading. */
@@ -329,7 +806,7 @@ export class TextEditor {
       const arc = detectArc(img, region);
       if (arc) return unrollArc(img.ownerDocument, region, arc);
       const line = detectStraight(img, region);
-      return line ? lineOcrCanvas(img, region, line.target) : null;
+      return line ? lineOcrCanvas(img, region, line.target, line.colour) : null;
     } catch {
       return null;
     }
@@ -342,7 +819,7 @@ export class TextEditor {
   }
 
   private candidateAt(pt: { x: number; y: number }) {
-    let best: { region: Region; words: string } | null = null;
+    let best: FoundLine | null = null;
     for (const c of this.found) {
       const r = c.region;
       if (pt.x < r.x || pt.y < r.y || pt.x > r.x + r.width || pt.y > r.y + r.height) continue;
@@ -351,7 +828,7 @@ export class TextEditor {
     return best;
   }
 
-  private pick(c: { region: Region; words: string }) {
+  private pick(c: FoundLine) {
     const run = this.keptRun(c.region);
     if (run) this.edit(run);
     else this.chooseRegion(c.region, c.words);
@@ -492,15 +969,7 @@ export class TextEditor {
         this.set("colour", line.colour);
       }
     }
-    const detection = this.detection, straight = this.straight;
-    for (const node of this.svgPane.querySelectorAll<SVGGraphicsElement>(SHAPES)) {
-      if (node.closest("defs")) continue;
-      const box = node.getBBox();
-      // A box around lettering also takes in nearby art; keep to the letters.
-      if (!contains(r, box)) continue;
-      if (detection ? onArcBand(detection.arc, detection.height, detection.span, box) :
-        straight ? onLineBand(straight, box) : true) this.selected.add(node.id);
-    }
+    this.selected = this.selectionFor(r, this.detection, this.straight);
     this.status((this.detection ? "Curved line detected. " : "") +
       "Read the text or type it in. Click outlines in the SVG preview to adjust the replacement selection.");
     this.paint();
@@ -629,36 +1098,36 @@ export class TextEditor {
       this.status("Identifying the font on your device. The first search loads the model.");
       const url = new URL("./fontid.js", import.meta.url).href;
       const { identify } = await import(url) as typeof import("./fontid.js");
-      const googleUrl = new URL("./google-fonts.js", import.meta.url).href;
-      const { loadGoogleFace } = await import(googleUrl) as typeof import("./google-fonts.js");
       const arc = this.arc;
       // The letters alone, in their own colours: other shapes in the box would be
       // matched as if they were part of the font.
       const canvas = arc && this.detection ? unrollArcImage(image, region, this.detection)
         : this.straight ? lineLetterImage(image, region, this.straight) : cropLine(image, region, 1024).canvas;
-      const candidates = await identify(canvas);
+      const usableFamilies = new Set([...this.googleFamilies, ...this.availableFonts()]);
+      const found = this.found.find(line => line.region === region && line.words === words);
+      const cached = found?.fontHits ? await found.fontHits : [];
+      const candidates = cached.length ? cached : await identify(canvas, usableFamilies);
       if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
       const installed = new Set(candidates.map(hit => hit.family_name).filter(family => this.installed(family)));
       const usable = (hit: { family_name: string }) => installed.has(hit.family_name) || this.googleFamilies.has(hit.family_name);
-      const loaded = await Promise.all(candidates.filter(usable).slice(0, 4).map(async hit => {
-        const name = hit.style_name.toLowerCase();
-        const weight = /black|heavy/.test(name) ? "900" : /extra.?bold/.test(name) ? "800" :
-          /semi.?bold/.test(name) ? "600" : /bold/.test(name) ? "700" :
-          /medium/.test(name) ? "500" : /light/.test(name) ? "300" : "400";
-        const face: FontChoice = { family: hit.family_name, weight, style: /italic|oblique/.test(name) ? "italic" : "normal" };
-        // Fonts installed on this device are used as they are; Google Fonts are loaded.
-        if (installed.has(hit.family_name)) return face;
-        try { await loadGoogleFace(face); return face; } catch { return null; }
-      }));
+      const faces = await this.loadChoices(candidates);
       if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
-      const faces = loaded.filter((face): face is FontChoice => face !== null);
       if (faces.length) this.fit(true, false, faces);
       else this.clearSuggestions();
       const list = this.shell.querySelector("[data-font-results]")!;
-      for (const hit of candidates.filter(hit => !usable(hit))) {
-        const label = this.shell.ownerDocument.createElement("p");
-        label.textContent = `${hit.style_name}${hit.foundry ? ` · ${hit.foundry}` : ""} — upload the font to fit it.`;
-        list.append(label);
+      const unavailable = candidates.filter(hit => !usable(hit));
+      if (unavailable.length) {
+        const doc = this.shell.ownerDocument;
+        const details = doc.createElement("details");
+        const summary = doc.createElement("summary");
+        summary.textContent = "Other font matches";
+        details.append(summary);
+        for (const hit of unavailable) {
+          const label = doc.createElement("p");
+          label.textContent = `${hit.style_name}${hit.foundry ? ` · ${hit.foundry}` : ""} — upload the font to fit it.`;
+          details.append(label);
+        }
+        list.append(details);
       }
       if (!faces.length) this.status("Font matches found. Upload a font file to fit a commercial match.");
     } catch {
@@ -695,7 +1164,7 @@ export class TextEditor {
         }
         colour = detection.colour;
       } else {
-        ({ fits, colour } = fitFonts(image, region, this.words, faces, this.straight?.target));
+        ({ fits, colour } = fitFonts(image, region, this.words, faces, this.straight?.target, this.straight?.colour));
         if (this.straight) colour = this.straight.colour;
       }
       const best = fits[0];
@@ -775,6 +1244,16 @@ export class TextEditor {
     }
   }
 
+  private chooseSubstitute(family: string, weight: string | null, style: string | null) {
+    this.fontSearch++;
+    this.input("family").value = family;
+    this.input("weight").value = weight && /^[1-9]00$/.test(weight) ? weight : "400";
+    this.input("font-style").value = style === "italic" ? "italic" : "normal";
+    this.syncFont();
+    if (this.region && this.words) void this.useTypedFont();
+    else this.status("Selected " + family + ". Select a line of lettering to fit it.");
+  }
+
   private syncFont() {
     // The uploaded face is available under the filename alias. Other typed names
     // refer to installed fonts and leave the upload ready for reuse by alias.
@@ -782,36 +1261,17 @@ export class TextEditor {
   }
 
   private textNodes(doc: Document, id: string) {
-    const wrapped = element(doc, "g", { id, "data-name": this.words });
-    const text = element(doc, "text", { "data-name": "Live text", fill: this.input("colour").value, "font-family": this.family,
-      "font-size": String(this.number("size")), "font-weight": this.input("weight").value,
-      "font-style": this.input("font-style").value || "normal",
-      "letter-spacing": String(this.number("tracking")), "font-kerning": "normal" });
-    let run = text;
-    const x = this.number("x"), baseline = this.number("baseline");
-    const arc = this.arc;
-    if (arc) {
-      const pathId = `${id}-baseline`;
-      const defs = element(doc, "defs");
-      defs.append(element(doc, "path", { id: pathId, d: arcPath(arc) }));
-      wrapped.append(defs);
-      run = element(doc, "textPath", { href: `#${pathId}`,
-        startOffset: String(Math.round(arcStartOffset(arc, x) * 100) / 100) });
-      run.setAttributeNS(XLINK, "xlink:href", `#${pathId}`);
-      text.append(run);
-    } else {
-      text.setAttribute("x", String(x));
-      text.setAttribute("y", String(baseline));
+    return textGroup(doc, id, this.currentFields());
+  }
+
+  private currentFields(): Run["fields"] {
+    const fields = Object.fromEntries(RUN_FIELDS.map(field => [field, this.input(field).value])) as Run["fields"];
+    fields.words = this.words;
+    fields.family = this.family;
+    for (const field of ["size", "tracking", "x", "baseline", "curve"] as const) {
+      fields[field] = String(this.number(field));
     }
-    const spacing = this.input("spacing").value.trim();
-    if (spacing && /^-?\d+(?:\.\d+)?(?:[ ,]+-?\d+(?:\.\d+)?)*$/.test(spacing)) {
-      const span = element(doc, "tspan", { dx: spacing.replaceAll(",", " ") });
-      run.append(span);
-      run = span;
-    }
-    run.textContent = this.words;
-    wrapped.append(text);
-    return wrapped;
+    return fields;
   }
 
   private paint() {
@@ -963,6 +1423,8 @@ export class TextEditor {
     this.mark();
     this.paint();
     this.showRuns();
+    this.showProposals();
+    this.showReview();
     this.status(`Kept “${kept}” as editable text. Choose another line, edit this text, or download your SVG.`);
     if (!wasEditing) this.advance(kept);
   }
@@ -988,6 +1450,8 @@ export class TextEditor {
     this.mark();
     this.paint();
     this.showRuns();
+    this.showProposals();
+    this.showReview();
     this.status("Previous SVG restored.");
   }
 }
