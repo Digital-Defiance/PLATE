@@ -43,10 +43,10 @@ not save font files. The source is in
 | Font index (`web/fonts/fontid/index.*`) | Yes. 9,122 styles, built from Google Fonts and fonts installed on a Mac. Not built from the Adobe specimens. |
 | Index that includes Adobe specimens | No |
 | Adobe specimen images | No |
-| Adobe metadata catalog | No |
+| Adobe metadata catalog | Not in this repository. Published on [Hugging Face](https://huggingface.co/datasets/digitaldefiance/typography-substitution-benchmark) (11,817 styles at 1.0.0-rc.2): metadata and source links only. |
 | Adobe font files | Never collected as files, and not published |
 
-Update this table before publishing anything new.
+The Hugging Face dataset states that it has no Adobe specimen images or font binaries. Update this table before publishing anything new.
 
 ## Why we believe this is lawful
 
