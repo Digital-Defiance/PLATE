@@ -21,6 +21,17 @@ const FONTS = ["Arial", "Arial Black", "Arial Narrow", "Helvetica", "Helvetica N
   "Century Schoolbook", "Roboto", "Open Sans", "Lato", "Montserrat", "Source Sans 3", "Merriweather",
   "Playfair Display", "Oswald", "DejaVu Sans", "DejaVu Serif", "Liberation Sans", "Liberation Serif",
   "Nimbus Sans", "Nimbus Roman", "URW Bookman", "C059", "P052", "serif", "sans-serif", "monospace"];
+/** Name each Adobe Fonts listing of a match, with its own link. */
+function appendLinks(label: HTMLElement, links: { name: string; url: string }[]): void {
+  links.forEach(({ name, url }, i) => {
+    const link = label.ownerDocument.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = name;
+    label.append(i ? ", " : " Adobe Fonts: ", link);
+  });
+}
 const RUN_FIELDS = ["words", "family", "weight", "font-style", "size", "tracking", "x", "baseline", "curve", "arc", "colour", "spacing"] as const;
 interface Run {
   region: Region;
@@ -1097,7 +1108,7 @@ export class TextEditor {
       }
       this.status("Identifying the font on your device. The first search loads the model.");
       const url = new URL("./fontid.js", import.meta.url).href;
-      const { identify } = await import(url) as typeof import("./fontid.js");
+      const { adobeLinks, identify } = await import(url) as typeof import("./fontid.js");
       const arc = this.arc;
       // The letters alone, in their own colours: other shapes in the box would be
       // matched as if they were part of the font.
@@ -1116,7 +1127,8 @@ export class TextEditor {
       else this.clearSuggestions();
       const list = this.shell.querySelector("[data-font-results]")!;
       const unavailable = candidates.filter(hit => !usable(hit));
-      if (unavailable.length) {
+      const listed = candidates.filter(hit => usable(hit) && adobeLinks(hit).length);
+      if (unavailable.length || listed.length) {
         const doc = this.shell.ownerDocument;
         const details = doc.createElement("details");
         const summary = doc.createElement("summary");
@@ -1125,6 +1137,13 @@ export class TextEditor {
         for (const hit of unavailable) {
           const label = doc.createElement("p");
           label.textContent = `${hit.style_name}${hit.foundry ? ` · ${hit.foundry}` : ""} — upload the font to fit it.`;
+          appendLinks(label, adobeLinks(hit));
+          details.append(label);
+        }
+        for (const hit of listed) {
+          const label = doc.createElement("p");
+          label.textContent = hit.family_name;
+          appendLinks(label, adobeLinks(hit));
           details.append(label);
         }
         list.append(details);

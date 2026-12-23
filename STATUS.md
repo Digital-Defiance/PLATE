@@ -2983,3 +2983,21 @@ Spike done-definition: MET (amended by owner decision)
 - Tested an original-image-only rewrite ranker on 714 held-out cases. Rewrite IoU moved from .47777 to .47806, with a family-bootstrap interval spanning zero. No browser integration was made.
 - Prepared a [blinded review packet](out/typography-blind-review/index.html) with 60 cases. Keep the separate key private until voting ends. See [the experiment and review instructions](docs/TYPOGRAPHY-REWRITE-RANKING.md).
 - Post-change pytest reported 877 passed, 6 skipped, 7 expected failures and the same two baseline failures (loopback bind permission and shaded-image web equivalence). The review interaction and export passed simulated checks.
+
+## Ranking on the 41,511-style private index
+
+- Tested ranking-only changes in `out/fontid-ranking-v1`; the model, vectors and existing candidate are unchanged. Methods were tuned on 500 Google and 400 Adobe families outside the test sets.
+- Averaging top-k styles lowered accuracy. Best-window scoring and mean-centring made no useful difference. A hubness correction plus font-file bonus gained on the tuning families but not on the test sets, so it was dropped.
+- Kept two naming fixes. "X" and "X Variable" are shown once (116 pairs), and 120 Adobe styles filed under a parent family count toward the font-file family matching their full style name.
+- Top-one, previous index / new index / new with fixes: Google 60, 47/44/47; Google 250, 187/180/185; the same 249 families with other words, 191/183/187; 500 tuning families, 385/371/379. Top-five on Google 250 stays at 224, versus 226 before.
+- Adobe 150 stays at 97 top-one when Variable twins count as the same typeface. By exact catalog name it stays at 94 top-one and top-five goes from 133 to 131.
+- The style-name fix was found by inspecting misses on the Google 250 test, so its gain there is not independent. The tuning families (375 to 379) were not used to find it.
+- Those figures merged whole pairs and hid the Variable listing. That was replaced by the style-level rule below.
+
+### Plain and Variable listings
+
+- Checked all 116 "X" / "X Variable" pairs from their letter images. Every pair is one design, but the listings are not duplicates. In 79 pairs every checked Variable style had a match in the plain listing. In 20 the styles share names and only stroke weight or width differed slightly in the images. In 17 the Variable listing has widths, sizes or weights that were not found in the plain one (for example Acumin, Kepler 3, Allotrope).
+- `scripts/add_font_match_families.py` now joins individual styles, needing the same style name and similar vectors. The rule agreed with the letter shapes for 95% of joined styles. Joined styles share one result that names both listings, and other styles keep their own listing. `web/src/fontid.ts`, `web/src/text-editor.ts` and `scripts/bench_font_worker.py` use this, with an Adobe Fonts link per listing in the editor.
+- Browser ranking code on `out/fontid-ranking-v1/matched-index-v2`, new index / with rules: Google 60, 44/47; Google 250, 180/185; other words, 183/187; Adobe 30, 18/18; Adobe 150, 94/95. Top-five is unchanged except Adobe 150, 133/134. On 173 sampled queries no family stopped being named.
+- Indexes without the new fields rank as before, and the website and default index were not switched. The link display has not been checked in a browser.
+- FontID web tests and typecheck passed. Full pytest: 972 passed and 2 failed. One is the known shaded-image web-equivalence failure. The other, in `test_rerank_from_atlases.py`, was being edited separately during the run and passed when rerun.

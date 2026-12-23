@@ -3,11 +3,19 @@ import { queryWindows } from "./fontid-prep.js";
 
 export { queryWindows };
 
-interface Style { style_name: string; family_name: string; foundry: string; slug: string }
+interface Style {
+  style_name: string; family_name: string; foundry: string; slug: string;
+  /** Optional index metadata from add_font_match_families.py. Older indexes omit it. */
+  match_family?: { family_name: string; slug: string };
+  /** Adobe Fonts pages carrying this style. A twin is the separate "X Variable" listing of X. */
+  adobe_listings?: AdobeListing[];
+  source?: string;
+}
+export interface AdobeListing { family_name: string; slug: string; twin?: true }
 interface Index {
   input_h: number; input_w: number; dim: number; num_styles: number; styles: Style[];
 }
-export interface FontHit extends Style { score: number }
+export interface FontHit extends Omit<Style, "match_family"> { score: number }
 
 /** IEEE 754 binary16, as written by export_onnx.py. */
 export function decodeHalf(bytes: ArrayBuffer): Float32Array {
@@ -34,21 +42,43 @@ export function rankEmbeddings(query: Float32Array, vectors: Float32Array, style
       dot += v * query[j]!;
       length += v * v;
     }
-    return { ...style, score: dot / (norm * (Math.sqrt(length) || 1)) };
+    const { match_family, ...own } = style;
+    return { ...own, ...match_family, score: dot / (norm * (Math.sqrt(length) || 1)) };
   }).sort((a, b) => b.score - a.score);
   const seen = new Set<string>();
-  const families = ranked.filter(hit => {
-    const key = hit.slug || hit.family_name;
-    if (seen.has(key)) return false;
+  const families: FontHit[] = [];
+  const places = new Map<string, number>();
+  for (const hit of ranked) {
+    const key = hit.slug || hit.family_name, place = places.get(key);
+    // X and X Variable share one place when a style is in both, and both are named there.
+    // A Variable listing already shown on its own is not repeated.
+    const unseen = hit.adobe_listings?.filter(listing => !listing.twin || !seen.has(listing.slug));
+    const twins = unseen?.filter(listing => listing.twin) ?? [];
+    if (place !== undefined) {
+      if (!twins.length) continue;
+      const shown = families[place]!;
+      const known = shown.adobe_listings ?? [];
+      families[place] = { ...shown, adobe_listings: [...known, ...unseen!.filter(l => !known.some(k => k.slug === l.slug))] };
+    } else if (!seen.has(key)) {
+      places.set(key, families.length);
+      families.push(unseen ? { ...hit, adobe_listings: unseen } : hit);
+    } else continue;
     seen.add(key);
-    return true;
-  });
+    twins.forEach(listing => seen.add(listing.slug));
+  }
   const top = families.slice(0, 8);
   if (!usableFamilies) return top;
   // Preserve the closest names while also offering fonts the editor can load.
   const usable = families.filter(hit => usableFamilies.has(hit.family_name)).slice(0, 4);
   const included = new Set(top.map(hit => hit.slug || hit.family_name));
   return [...top, ...usable.filter(hit => !included.has(hit.slug || hit.family_name))];
+}
+
+/** Every Adobe Fonts page to name for a match, each with its own link. Empty for older indexes. */
+export function adobeLinks(hit: FontHit): { name: string; url: string }[] {
+  const listings = hit.adobe_listings ?? (hit.source === "adobe" ? [hit] : []);
+  return listings.map(({ family_name, slug }) =>
+    ({ name: family_name, url: "https://fonts.adobe.com/fonts/" + encodeURIComponent(slug) }));
 }
 
 let loaded: Promise<{ index: Index; vectors: Float32Array; session: ort.InferenceSession }> | undefined;

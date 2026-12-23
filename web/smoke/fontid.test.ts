@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeHalf, rankEmbeddings } from "../src/fontid.js";
+import { adobeLinks, decodeHalf, rankEmbeddings } from "../src/fontid.js";
 
 test("decode the little-endian float16 index exported by FontID", () => {
   const bytes = Uint8Array.from([0x00, 0x3c, 0x00, 0xbc, 0x00, 0x38, 0x00, 0x00]);
@@ -16,6 +16,54 @@ test("rank by cosine similarity and deduplicate styles by family", () => {
   const hits = rankEmbeddings(Float32Array.of(1, 0), Float32Array.of(0, 1, 2, 0, 1, 1), styles);
   assert.deepEqual(hits.map(hit => hit.style_name), ["A Bold", "B Regular"]);
   assert.throws(() => rankEmbeddings(Float32Array.of(1), Float32Array.of(1), styles));
+});
+
+test("show both the plain and Variable listings of a shared style", () => {
+  const plain = { family_name: "Sample", slug: "sample" }, twin = { family_name: "Sample Variable", slug: "sample-variable", twin: true as const };
+  const base = { foundry: "", source: "adobe" };
+  const styles = [
+    { ...base, ...twin, twin: undefined, style_name: "Bold", match_family: plain, adobe_listings: [plain, twin] },
+    { ...base, ...plain, style_name: "Sample Bold", adobe_listings: [plain, twin] },
+    { ...base, family_name: "Sample Variable", slug: "sample-variable", style_name: "Condensed Thin" },
+    { ...base, family_name: "Other", slug: "other", style_name: "Other Regular" },
+  ];
+  const vectors = Float32Array.of(1, 0, 1, .1, 1, .2, 1, .3);
+  const shared = rankEmbeddings(Float32Array.of(1, 0), vectors, styles);
+  assert.deepEqual(shared.map(hit => hit.family_name), ["Sample", "Other"]);
+  assert.deepEqual(adobeLinks(shared[0]!), [
+    { name: "Sample", url: "https://fonts.adobe.com/fonts/sample" },
+    { name: "Sample Variable", url: "https://fonts.adobe.com/fonts/sample-variable" },
+  ]);
+  // A style only the Variable listing has keeps that listing, and neither name is repeated.
+  const only = rankEmbeddings(Float32Array.of(1, 0), Float32Array.of(1, .2, 1, .1, 1, 0, 1, .3), styles);
+  assert.deepEqual(only.map(hit => hit.family_name), ["Sample Variable", "Sample", "Other"]);
+  assert.deepEqual(only.map(hit => adobeLinks(hit).map(link => link.name)), [["Sample Variable"], ["Sample"], ["Other"]]);
+});
+
+test("name the Variable listing even when a plain-only style ranks first", () => {
+  const twin = { family_name: "Sample Variable", slug: "sample-variable", twin: true as const };
+  const styles = [
+    { family_name: "Sample", slug: "sample", foundry: "", style_name: "Sample 18pt" },
+    { family_name: "Sample Variable", slug: "sample-variable", foundry: "", style_name: "Bold",
+      match_family: { family_name: "Sample", slug: "sample" }, adobe_listings: [twin] },
+    { family_name: "Other", slug: "other", foundry: "", style_name: "Other" },
+  ];
+  const hits = rankEmbeddings(Float32Array.of(1, 0), Float32Array.of(1, 0, 1, .1, 1, .2), styles);
+  assert.deepEqual(hits.map(hit => hit.style_name), ["Sample 18pt", "Other"]);
+  assert.deepEqual(adobeLinks(hits[0]!).map(link => link.name), ["Sample Variable"]);
+});
+
+test("match a misfiled style as its own family and keep its Adobe page", () => {
+  const styles = [
+    { family_name: "Parent", slug: "parent", foundry: "", style_name: "Parent Alternates Light",
+      match_family: { family_name: "Parent Alternates", slug: "parent-alternates" },
+      adobe_listings: [{ family_name: "Parent", slug: "parent" }] },
+    { family_name: "Parent", slug: "parent", foundry: "", style_name: "Parent Light" },
+  ];
+  const hits = rankEmbeddings(Float32Array.of(1, 0), Float32Array.of(1, 0, 1, .1), styles);
+  assert.deepEqual(hits.map(hit => hit.family_name), ["Parent Alternates", "Parent"]);
+  assert.deepEqual(adobeLinks(hits[0]!).map(link => link.name), ["Parent"]);
+  assert.deepEqual(adobeLinks(hits[1]!), []);
 });
 
 test("include usable alternatives when closer matches cannot be loaded", () => {

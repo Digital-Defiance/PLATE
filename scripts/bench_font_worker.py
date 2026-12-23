@@ -38,16 +38,28 @@ def main():
         embedding = session.run(["embedding"], {"image": to_tensor_array(windows)})[0].mean(0)
         embedding /= max(float(np.linalg.norm(embedding)), 1e-12)
         scores = np.einsum("nd,d->n", vectors, embedding)
-        hits, seen = [], set()
+        hits, seen, places = [], set(), {}
         for i in np.argsort(-scores):
-            style = info["styles"][int(i)]
+            style = dict(info["styles"][int(i)])
+            style.update(style.pop("match_family", {}))
             family = style["family_name"].casefold().strip()
-            if family in seen:
+            # A style in both the plain and Variable listings takes one place and names both.
+            listings = [x for x in style.get("adobe_listings", [])
+                        if not x.get("twin") or x["family_name"].casefold().strip() not in seen]
+            twins = {x["family_name"].casefold().strip() for x in listings if x.get("twin")}
+            if family in places:
+                if not twins:
+                    continue
+                known = hits[places[family]].setdefault("adobe_listings", [])
+                known.extend(x for x in listings if x["slug"] not in {k["slug"] for k in known})
+            elif family not in seen and len(hits) < 5:
+                places[family] = len(hits)
+                if "adobe_listings" in style:
+                    style["adobe_listings"] = listings
+                hits.append({**style, "score": round(float(scores[i]), 4)})
+            else:
                 continue
-            seen.add(family)
-            hits.append({**style, "score": round(float(scores[i]), 4)})
-            if len(hits) == 5:
-                break
+            seen.update({family}, twins)
         results.append(hits)
     print(json.dumps(results))
 
