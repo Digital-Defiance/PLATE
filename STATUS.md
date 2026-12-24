@@ -3001,3 +3001,55 @@ Spike done-definition: MET (amended by owner decision)
 - Browser ranking code on `out/fontid-ranking-v1/matched-index-v2`, new index / with rules: Google 60, 44/47; Google 250, 180/185; other words, 183/187; Adobe 30, 18/18; Adobe 150, 94/95. Top-five is unchanged except Adobe 150, 133/134. On 173 sampled queries no family stopped being named.
 - Indexes without the new fields rank as before, and the website and default index were not switched. The link display has not been checked in a browser.
 - FontID web tests and typecheck passed. Full pytest: 972 passed and 2 failed. One is the known shaded-image web-equivalence failure. The other, in `test_rerank_from_atlases.py`, was being edited separately during the run and passed when rerun.
+
+## Private FontID index with full Adobe styles
+
+- Prepared atlases for all 35,087 curated styles with no errors and extended the 17,230-style private index to 41,511 in `out/fontid-full-styles-1/candidate-index`. 24,281 styles were added, 10,598 were already in the previous index and 208 were duplicates within the new set. The embedder and previous vectors are unchanged.
+- Embeddings were computed with float32 PyTorch/Metal from `runs/google1/best.pt`, reusing the selection and render settings of `extend_fontid_index.py`. A 96-style sample matched the ONNX CPU model within 4e-7.
+- Typeset Google queries, previous to new: 47 to 44 top-one and 56 to 56 top-five of 60. On 250 queries, 187 to 180 top-one and 226 to 224 top-five.
+- Adobe crops from newly added families: 18 top-one and 27 top-five of 30; 94 and 133 of 150. They reuse source specimens, so this is only a sanity check.
+- VAG Rounded, the Wavestead substitution reference, moved from rank 2 to rank 4. Tracing results are unaffected by the font index.
+- 32,389 entries carry `"source": "adobe"`; the 9,122 original font-file entries are unmarked. The index is private and not deployed. No repository code changed, so pytest was not rerun.
+
+## Typography 1.0.0-rc.3 (published)
+
+- Uploaded to Hugging Face on 2026-12-24 (UTC) with Jessica's approval, dataset commit `101fb0b0`. All 10 live files match the local checksums. The notes below were written before the upload.
+
+- Prepared `out/typography-v1.0.0-rc.3` and the matching upload folder `out/typography-public-upload-rc.3`. The Adobe metadata catalog grows from 11,817 to 44,018 styles across 5,492 families. All earlier records are present and unchanged, and the schema is the same.
+- Synthetic cases, fits, evaluations and assets are byte-identical to rc.2. The bundle now carries the CC BY 4.0 license scope and PROVENANCE.md. It contains no Adobe specimen images, font binaries or FontID vectors.
+- The release validator, bundle checksums and packaging tests passed. Hugging Face and Zenodo still hold rc.2.
+
+## Font scraper: restart a stuck browser (local, not deployed)
+
+- `tools/font-scrape-cloud/runner.py` now replaces a worker's browser after a browser error (such as a screenshot timeout) and tries that family once more. A denial or 429 still stops the run without a retry. If a new browser cannot start, that worker retires, and the run reports `stopped` if families are left over.
+- The cause was inferred from `punctuation-full-1`: no errors for about 2,600 families, then a screenshot timeout on about one in 16. Container logs were not checked.
+- All tests in that folder pass. A close and reopen was also tried with a real local browser, but a real stuck page was not reproduced.
+- The container image holds its own copy of `runner.py`, so this takes effect only after a deploy, which needs Jessica's go-ahead and should wait until `punctuation-full-1` and its retry are finished.
+
+## Punctuation specimens merged and tested (local, not committed)
+
+- Merged `punctuation-full-1` into the FontID dataset: 44,007 specimens imported, 43,931 of 44,018 styles now have one. The backup is `before-cloud-merge-ek042s5l` in the dataset folder.
+- Missing marks were drawn in the container's Times-like fallback (matches Tinos). `missing_chars` was empty for every specimen, so it does not detect this. `out/punctuation-v1/review-graded.csv` grades each image: 40,924 with no sign of substitution, 299 confirmed, 296 likely (both dashes, whole family), 249 with a blank or near-blank mark, 2,163 not checked because the marks could not be separated (mostly slanted). The CSV itself lists 8 genuine Tinos and Liberation Serif styles as confirmed.
+- The letter H was substituted in 154 styles. 68 of the 32,389 Adobe entries in the private index have vectors within 0.9 cosine of Tinos and probably show the fallback font. They have not been removed.
+- Adding punctuation renders for 31,781 Adobe entries was tested in memory; no index was changed. Google 60 stayed 47 top-one and 56 top-five; Google 250 stayed 185 top-one, with top-five 224 to 222 (blended) or 223 (extra vector). With punctuation in the query, 187 to 188 or 185 top-one of 248. Adobe 150 went from 97 to 102 or 101 top-one, but those queries share source images with the index. Google references got no punctuation, so this does not measure what they would gain.
+- Only throwaway scripts under `out/` were added, so pytest was not rerun.
+
+## Private index without browser substitute fonts (local, not committed)
+
+- 185 of the 32,389 Adobe entries showed a browser substitute instead of the named font: 157 from the cloud container (Liberation Serif, same design as Tinos) and 28 from the Mac (Apple Times). They belong to 66 families without full Latin letters. The earlier estimate of 68 only covered the container's font and used too strict a cut-off.
+- An entry was removed when at least 6 of 23 checked capitals matched a substitute. Liberation Serif, Iskoola Pota and Symbol were kept as genuine.
+- The new copy is `out/punctuation-v1/matched-index-v3-no-fallback` (41,326 styles). `matched-index-v2` is unchanged.
+- Google 60 and 250 and Adobe 30 and 150 scored the same before and after: 47/56, 185/224, 19/28 and 97/135 (top-one/top-five). Those tests contain almost no Times-style lettering.
+- On 18 Times-style queries, 8 lists contained a wrong entry and 5 had one first. Tinos went from first in 1 of 6 to 6 of 6. The source dataset still contains these specimens, so a rebuild needs the same filter.
+
+## Website preparation for the cleaned 41,326-style index (live since 2026-12-23)
+
+- Work is in `out/web-index-v3`: a separate copy of the site (`tree/web`), the source change (`site-changes.patch`), calibration and browser screenshots. `web/fonts` and the deployed site are unchanged.
+- Recalibrated the family-margin cutoff with the method of `bench_fontid_robustness.py` (200 families, seed 42, at most 5% false strong matches on calibration), taking margins from the names the site displays. The live value was reproduced (0.3282). The new one is 0.1846. On the test families, strong matches appear for 17.5% of known fonts (21.7% live), are right 98.8% of the time (99.5%), and appear for 2.9% of fonts not in the index (2.3%). Keeping the old cutoff would show them for only 2.9%.
+- In that degraded-image test the right font came first 53.3% of the time, against 57.9% with the live index, because there are more similar fonts to choose from.
+- Storing the vectors as int8 gave the same first result on 400 of 400 queries and the same top five on 388. Gzipped vectors are 20.0 MB instead of 38.9 (8.6 live). Total model and index download: about 100 MB, against 89 live.
+- Headless Chromium run on the copy: fonts identified, Adobe links and the Variable twin link shown, strong-match notice shown for Jockey One. Web typecheck and the 11 fontid tests pass on the copy. The full test suite was not run.
+- Fixed in the test copy only, with the int8 change, in `out/web-index-v3/site-changes.patch`: matches named only "Text Bold" now include the family (6,000 or so styles); "Compare more available fonts" no longer disappears when Adobe entries fill the list.
+- Also fixed there: `fitOnArc` crashed with "Cannot read properties of null (reading 'size')" when no trial overlapped hairline lettering. The live site has this bug (seen with Moirai One on 2026-12-23), so it is worth shipping separately.
+- Jessica approved publishing this index on the public website on 2026-12-23. Live in `0cd4d22` (41,326 styles, 32,204 of them Adobe entries, about 100 MB on first use). The crash fix is separate, in `a315d45`. The strong-match cutoff and "Compare more available fonts" are still uncommitted and not live.
+- Undo the index switch with `git revert 0cd4d22` and a push. Copies of the local files from before are in `out/web-index-v3/before-switch-2026-12-23/`.
