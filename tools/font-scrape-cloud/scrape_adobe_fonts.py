@@ -85,7 +85,8 @@ VARIABLE_SAMPLE_SEL = ".variable-specimen"
 # faded at the card edge. It changes nothing about the text or the font.
 UNCLIP_CSS = f"""
 {CARD_SEL} {SAMPLE_SEL} {{ white-space: normal !important; overflow: visible !important;
-  height: auto !important; max-height: none !important; }}
+  height: auto !important; max-height: none !important;
+  box-sizing: border-box !important; padding: 24px 32px !important; line-height: 1.8 !important; }}
 {CARD_SEL} {SAMPLE_SEL}::after {{ display: none !important; }}
 {CARD_SEL} .neue-font-variation-card__sample,
 {CARD_SEL} .font-variation-card__container {{ height: auto !important;
@@ -282,7 +283,7 @@ VARIABLE_SPECIMENS_JS = r"""
     title.textContent = name;
     const sample = document.createElement("div");
     sample.className = "variable-specimen";
-    sample.style.cssText = "box-sizing: border-box; padding: 8px 12px; line-height: 1.4; white-space: normal; text-align: start";
+    sample.style.cssText = "box-sizing: border-box; padding: 24px 32px; line-height: 1.8; white-space: normal; text-align: start";
     sample.style.fontFamily = family;
     sample.style.fontFeatureSettings = featureSettings;
     sample.style.fontSize = `${size}px`;
@@ -330,6 +331,13 @@ class Gone(Exception):
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def present_char_count(text: str, missing: str) -> int:
+    """Count distinct non-whitespace sample characters covered by the font."""
+    required = {ch for ch in text if not ch.isspace()}
+    absent = set(missing or "")
+    return len(required - absent)
 
 
 def parse_retry_after(value: str | None) -> float | None:
@@ -555,6 +563,18 @@ CREATE TABLE IF NOT EXISTS styles(
   scraped_at TEXT,
   PRIMARY KEY (slug, css_family)
 );
+CREATE TABLE IF NOT EXISTS specimens(
+  slug TEXT NOT NULL,
+  css_family TEXT NOT NULL,
+  specimen_set TEXT NOT NULL,
+  image_path TEXT NOT NULL,
+  sample_text TEXT,
+  missing_chars TEXT,
+  size_px INTEGER,
+  scale REAL,
+  scraped_at TEXT,
+  PRIMARY KEY (slug, css_family, specimen_set)
+);
 """
 
 
@@ -580,6 +600,15 @@ class Store:
                 self.db.execute("PRAGMA user_version=1")
             if recovered:
                 log.info("Scheduled %d previously visited variable families for coverage recovery", recovered)
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 2:
+            with self.db:
+                self.db.execute("""
+                    INSERT OR IGNORE INTO specimens
+                    SELECT slug, css_family, 'latin', image_path, sample_text,
+                           missing_chars, size_px, scale, scraped_at
+                    FROM styles WHERE image_path IS NOT NULL
+                """)
+                self.db.execute("PRAGMA user_version=2")
         self.db.commit()
 
     def add_urls(self, urls: list[str]) -> None:
@@ -634,12 +663,36 @@ class Store:
                      meta.get("foundry"), designers, r["image_path"], r["text"],
                      r["missing"], r["size_px"], r["scale"], now_iso(), r.get("axes")),
                 )
+                self.save_specimen(r, "latin")
             self.db.execute(
                 "UPDATE families SET status='done', last_error=NULL, attempts=attempts+1, family_name=?, "
                 "foundry=?, foundry_slug=?, designers=?, style_count=?, updated_at=? WHERE url=?",
                 (meta.get("family_name"), meta.get("foundry"), meta.get("foundry_slug"),
                  designers, len(records), now_iso(), url),
             )
+
+    def save_specimen(self, record: dict, specimen_set: str) -> None:
+        """Save a specimen for an existing style without replacing its Latin image."""
+        self.db.execute(
+            "INSERT OR REPLACE INTO specimens VALUES (?,?,?,?,?,?,?,?,?)",
+            (record["slug"], record["css_family"], specimen_set, record["image_path"],
+             record["text"], record["missing"], record["size_px"], record["scale"], now_iso()),
+        )
+
+    def export_specimens(self, out_dir: Path) -> None:
+        cur = self.db.execute("""
+            SELECT s.slug, s.css_family, s.family_name, s.style_name, s.foundry,
+                   s.designers, p.image_path, p.sample_text, p.missing_chars,
+                   p.size_px, p.scale, p.scraped_at, s.axes, p.specimen_set
+            FROM specimens p JOIN styles s
+            ON s.slug=p.slug AND s.css_family=p.css_family
+            ORDER BY s.slug, s.css_family, p.specimen_set
+        """)
+        cols = [c[0] for c in cur.description]
+        with open(out_dir / "specimens.csv", "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(cols)
+            writer.writerows(cur)
 
     def export(self, out_dir: Path) -> None:
         cur = self.db.execute(
@@ -656,6 +709,7 @@ class Store:
             for row in rows:
                 f.write(json.dumps(dict(zip(cols, row)), ensure_ascii=False) + "\n")
         log.info("Exported %d labeled samples to labels.csv and labels.jsonl", len(rows))
+        self.export_specimens(out_dir)
 
 
 # ---------------------------------------------------------------- scraper
@@ -918,6 +972,13 @@ class Scraper:
         except PWTimeout:
             pass
 
+        if getattr(self.args, "single_line", False):
+            await page.evaluate("""([cards, sample]) => {
+              for (const card of document.querySelectorAll(cards)) {
+                const el = card.querySelector(sample);
+                if (el) el.style.setProperty('white-space', 'nowrap', 'important');
+              }
+            }""", [card_sel, sample_sel])
         fits = await page.evaluate(FIT_JS, [card_sel, sample_sel, 20])
         await page.evaluate(HIDE_OVERLAYS_JS)
         infos = await page.evaluate(CARD_INFO_JS, [card_sel, sample_sel])
@@ -935,9 +996,16 @@ class Scraper:
             if not info["css_family"] or not info["loaded"]:
                 log.warning("%s: skipped %r (preview font did not load)", slug, info.get("style"))
                 continue
-            if info["missing"] and not self.args.keep_incomplete:
-                log.info("%s: skipped %r (font lacks %r)", slug, info["style"], info["missing"])
-                continue
+            if info["missing"]:
+                if not self.args.keep_incomplete:
+                    log.info("%s: skipped %r (font lacks %r)", slug, info["style"], info["missing"])
+                    continue
+                min_present = getattr(self.args, "min_present", 0)
+                present = present_char_count(info["text"], info["missing"])
+                if min_present and present < min_present:
+                    log.info("%s: skipped %r (only %d sample chars present; min %d)",
+                             slug, info["style"], present, min_present)
+                    continue
             style_key = info["css_family"]
             axes = None
             if axis_values:

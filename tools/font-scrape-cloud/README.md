@@ -65,9 +65,22 @@ python3 -B "$CLOUD_TOOLS/cloud.py" status collection-1
 ```
 
 The seed is computed from a SQLite backup, including the scraper's variable
-family recovery migration. The shared page-start cap is 300/hour. A denial or
-429 stops further work. Review the status errors before restarting a stopped
-run. Use `stop collection-1` to terminate an active run.
+family recovery migration. The shared page-start cap defaults to 300/hour.
+For example, use `run collection-1 --workers 10 --max-per-hour 450` to set
+ten browser workers and a 450/hour cap. The page-start delay and jitter remain
+in effect. A denial or 429 stops further work. The cap counts page attempts,
+including retries, and its rolling window resets when the container restarts.
+Review status errors before restarting a stopped run. Use `stop collection-1`
+to terminate an active run.
+
+Changing the cap requires a new run invocation. To resume an interrupted run,
+use the same run name and specimen set. Saved family checkpoints are skipped.
+Deploy the updated container before using `--max-per-hour`.
+
+When the browser itself fails (a screenshot timeout, a crash), the runner closes
+that worker's browser, opens a new one and tries the family once more. A denial
+or 429 still stops the run without a retry. `runner.py` is copied into the
+container image, so changes to it take effect only after the next deploy.
 
 ## Merge
 
@@ -103,3 +116,76 @@ Review flagged styles and sample previews before training.
 The parser can still use word crops for some styles with touching letters.
 Variable axis coordinates are retained in labels.csv. The current FontID export
 does not include those coordinates in its browser model metadata.
+
+## Supplemental specimens
+
+The original Latin collection remains in `labels.csv`. Supplemental images are
+linked to existing styles by slug, CSS family and exact axis coordinates.
+`specimens.csv` lists all linked specimens. A repeat merge skips existing
+style/set pairs. Unknown or mismatched styles are counted and skipped.
+
+Deploy the updated Worker and container before starting a new run. Wait for
+any active run to finish and merge it first. From `tools/font-scrape-cloud`,
+with the environment variables described above configured, deploy using
+`npx wrangler deploy`. This builds the Docker image specified in
+`wrangler.jsonc`. Keep the existing Worker, R2 bucket and control token.
+
+Run a small pilot first. The following creates a seed from styles missing
+punctuation, then limits it to five families.
+
+```bash
+"$FONT_PYTHON" -B "$CLOUD_TOOLS/dataset.py" seed "$DATASET" /tmp/punctuation-all.json --specimen punctuation
+python3 -c 'import json; print(json.dumps(json.load(open("/tmp/punctuation-all.json"))[:5]))' > /tmp/punctuation-pilot.json
+python3 -B "$CLOUD_TOOLS/cloud.py" seed punctuation-pilot-1 --file /tmp/punctuation-pilot.json
+python3 -B "$CLOUD_TOOLS/cloud.py" run punctuation-pilot-1 --workers 5 --specimen punctuation
+python3 -B "$CLOUD_TOOLS/cloud.py" status punctuation-pilot-1
+```
+
+After the run finishes, stop the local scraper and merge.
+
+```bash
+"$FONT_PYTHON" -B "$CLOUD_TOOLS/dataset.py" merge "$DATASET" "$PLATE_CLOUD_URL" punctuation-pilot-1 --specimen punctuation
+```
+
+For a full pass, seed again without truncation and use a fresh run name.
+Repeat for `ascii-punctuation-1`, `ascii-punctuation-2`, `ellipsis`,
+`extended-latin`, `extended-latin-2`, `symbols` or `kerning` as needed.
+Run names bind to a specimen definition, including its text. Reuse the
+same name to resume a run. Browse mode remains Latin-only.
+
+### Training review
+
+CSS Unicode ranges indicate possible exclusions, and cannot verify that a
+preview used the intended font. Inspect candidate images for fallback before
+approving them. The adapter only accepts single-line specimens with matching
+H anchors and clearly separated tokens. Rejections are recorded for review.
+
+From the PLATE root, using the FontID Python environment, create a new review
+directory. `BASE_ATLASES` is the existing FontID data directory containing
+`atlas/` and `index.csv`.
+
+```bash
+"$FONT_PYTHON" -m scripts.augment_fontid_atlases \
+  --base "$BASE_ATLASES" --dataset "$DATASET" \
+  --font-id "$PLATE_FONTID_ROOT/font_id" --out /tmp/fontid-review
+```
+
+Inspect `specimen-candidates.csv` and the referenced images under `$DATASET`.
+Mark reviewed rows `approved` in a copy of that CSV. Re-run with
+`--approved /path/to/reviewed.csv` and a new output directory. The adapter
+copies the original atlases and adds approved glyphs and kerning words. It
+preserves the original style fingerprints. The optional training launcher
+copies FontID source to a temporary directory and enables sampling of available
+supplemental characters. It leaves the original FontID checkout unchanged.
+
+```bash
+"$FONT_PYTHON" -m scripts.train_fontid_unicode \
+  --font-id "$PLATE_FONTID_ROOT/font_id" --unicode-rate 0.35 -- \
+  --data /path/to/approved-atlases --out /path/to/runs/unicode-smoke \
+  --steps 2000 --eval-every 500
+```
+
+The rate applies to generated glyph strings where extra characters exist.
+Compare held-out accuracy against the original model before deploying.
+No model is trained by the merge itself. Complex scripts and shaping need a
+separate collection and training approach.
