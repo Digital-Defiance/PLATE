@@ -582,7 +582,7 @@ export function fitOnArc(doc: Document, region: Region,
   for (const face of faces) {
     const lay = advances(ctx, face, words);
     const n = Math.max(1, lay.chars.length - 1);
-    let best: { score: number; size: number; tracking: number; x: number; dr: number } | null = null;
+    let best = null as { score: number; size: number; tracking: number; x: number; dr: number } | null;
     const measure = (size: number, tracking: number, x: number, dr: number, shifts?: number[]) => {
       if (size < 2 || arc.r + dr < size) return 0;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -616,6 +616,8 @@ export function fitOnArc(doc: Document, region: Region,
         evaluate(size, tracking + dt, -(length + dt * n) / 2, 0);
       }
     }
+    // Hairline letters can vanish at this resolution, leaving no overlap to improve on.
+    if (!best) continue;
     const steps = quick ? [.06, .03] : [.08, .04, .02, .01, .005];
     for (const step of steps) {
       let improved = true;

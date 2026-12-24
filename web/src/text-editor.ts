@@ -577,7 +577,7 @@ export class TextEditor {
     let fits: TextFit[], colour: string;
     if (detection) {
       const ranked = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, choices, true);
-      fits = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, ranked.slice(0, 4));
+      fits = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, (ranked.length ? ranked : choices).slice(0, 4));
       colour = detection.colour;
     } else {
       const result = fitFonts(image, line.region, line.words, choices, straight?.target, straight?.colour);
@@ -1176,7 +1176,8 @@ export class TextEditor {
         if (suggest) {
           // Rank every candidate quickly, then fit the closest few properly.
           const ranked = fitOnArc(doc, region, detection.target, arc, detection, this.words, faces, true);
-          const top = ranked.slice(0, 6);
+          // Hairline lettering may only register at the full fitting resolution.
+          const top = (ranked.length ? ranked : faces).slice(0, 6);
           fits = fitOnArc(doc, region, detection.target, arc, detection, this.words, top);
         } else {
           fits = fitOnArc(doc, region, detection.target, arc, detection, this.words, faces);
@@ -1187,7 +1188,10 @@ export class TextEditor {
         if (this.straight) colour = this.straight.colour;
       }
       const best = fits[0];
-      if (!best) return;
+      if (!best) {
+        this.status("No suggested font lined up with this lettering. Try a tighter box or upload the font.");
+        return;
+      }
       this.set("colour", colour);
       this.clearSuggestions();
       this.useFit(best);
