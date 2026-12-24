@@ -14,6 +14,8 @@ interface Style {
 export interface AdobeListing { family_name: string; slug: string; twin?: true }
 interface Index {
   input_h: number; input_w: number; dim: number; num_styles: number; styles: Style[];
+  /** int8 rows are each scaled to 127; ranking divides by row length, so no scale is stored. */
+  vectors?: "int8";
 }
 export interface FontHit extends Omit<Style, "match_family"> { score: number }
 
@@ -74,6 +76,19 @@ export function rankEmbeddings(query: Float32Array, vectors: Float32Array, style
   return [...top, ...usable.filter(hit => !included.has(hit.slug || hit.family_name))];
 }
 
+const GENERIC_WORDS = new Set(("variable sans serif slab mono display text caption micro condensed narrow wide extended expanded " +
+  "compressed normal regular book roman italic oblique thin light medium semibold demibold bold extrabold black heavy ultra super " +
+  "pro std new one two the and").split(" "));
+/** Full name of a match. Some catalogs, mostly Variable listings, name a style only "Text Bold". */
+export function matchName(hit: Pick<FontHit, "style_name" | "family_name">): string {
+  const style = hit.style_name.trim(), family = hit.family_name.trim();
+  const plain = (text: string) => text.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const words = family.split(/[\s-]+/).map(plain).filter(word => word && !GENERIC_WORDS.has(word));
+  const named = plain(style).includes(plain(family)) ||
+    words.some(word => word.length > 2 ? plain(style).includes(word) : style.split(/[\s-]+/).map(plain).includes(word));
+  return !family || named ? style : !style ? family : `${family} ${style}`;
+}
+
 /** Every Adobe Fonts page to name for a match, each with its own link. Empty for older indexes. */
 export function adobeLinks(hit: FontHit): { name: string; url: string }[] {
   const listings = hit.adobe_listings ?? (hit.source === "adobe" ? [hit] : []);
@@ -86,13 +101,19 @@ async function load() {
   const base = new URL("./fonts/fontid/", import.meta.url);
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = new URL("../runtime/", base).href;
-  const [meta, bytes, session] = await Promise.all([
-    fetch(new URL("index.json", base)).then(r => { if (!r.ok) throw new Error("Font index unavailable."); return r.json() as Promise<Index>; }),
-    fetch(new URL("index.f16.bin", base)).then(r => { if (!r.ok) throw new Error("Font vectors unavailable."); return r.arrayBuffer(); }),
+  const vectorsFor = async (meta: Index) => {
+    const response = await fetch(new URL(meta.vectors === "int8" ? "index.i8.bin" : "index.f16.bin", base));
+    if (!response.ok) throw new Error("Font vectors unavailable.");
+    const bytes = await response.arrayBuffer();
+    if (meta.styles.length !== meta.num_styles ||
+        bytes.byteLength !== meta.num_styles * meta.dim * (meta.vectors === "int8" ? 1 : 2)) throw new Error("Invalid font index.");
+    return { meta, vectors: meta.vectors === "int8" ? Float32Array.from(new Int8Array(bytes)) : decodeHalf(bytes) };
+  };
+  const [{ meta, vectors }, session] = await Promise.all([
+    fetch(new URL("index.json", base)).then(r => { if (!r.ok) throw new Error("Font index unavailable."); return r.json() as Promise<Index>; }).then(vectorsFor),
     ort.InferenceSession.create(new URL("embedder.onnx", base).href, { executionProviders: ["wasm"] }),
   ]);
-  if (meta.styles.length !== meta.num_styles || bytes.byteLength !== meta.num_styles * meta.dim * 2) throw new Error("Invalid font index.");
-  return { index: meta, vectors: decodeHalf(bytes), session };
+  return { index: meta, vectors, session };
 }
 
 export async function identify(source: HTMLCanvasElement, usableFamilies?: ReadonlySet<string>): Promise<FontHit[]> {

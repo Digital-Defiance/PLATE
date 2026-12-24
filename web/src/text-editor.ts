@@ -1108,7 +1108,7 @@ export class TextEditor {
       }
       this.status("Identifying the font on your device. The first search loads the model.");
       const url = new URL("./fontid.js", import.meta.url).href;
-      const { adobeLinks, identify } = await import(url) as typeof import("./fontid.js");
+      const { adobeLinks, matchName, identify } = await import(url) as typeof import("./fontid.js");
       const arc = this.arc;
       // The letters alone, in their own colours: other shapes in the box would be
       // matched as if they were part of the font.
@@ -1136,7 +1136,7 @@ export class TextEditor {
         details.append(summary);
         for (const hit of unavailable) {
           const label = doc.createElement("p");
-          label.textContent = `${hit.style_name}${hit.foundry ? ` · ${hit.foundry}` : ""} — upload the font to fit it.`;
+          label.textContent = `${matchName(hit)}${hit.foundry ? ` · ${hit.foundry}` : ""} — upload the font to fit it.`;
           appendLinks(label, adobeLinks(hit));
           details.append(label);
         }

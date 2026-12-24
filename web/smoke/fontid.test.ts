@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adobeLinks, decodeHalf, rankEmbeddings } from "../src/fontid.js";
+import { adobeLinks, decodeHalf, rankEmbeddings, matchName } from "../src/fontid.js";
 
 test("decode the little-endian float16 index exported by FontID", () => {
   const bytes = Uint8Array.from([0x00, 0x3c, 0x00, 0xbc, 0x00, 0x38, 0x00, 0x00]);
@@ -75,4 +75,23 @@ test("include usable alternatives when closer matches cannot be loaded", () => {
   assert.equal(hits.length, 10);
   assert.deepEqual(hits.slice(-2).map(hit => hit.family_name), ["Family 9", "Family 10"]);
   assert.equal(hits[0]?.family_name, "Family 0");
+});
+
+test("name the family when a catalog style is only a weight", () => {
+  const name = (style_name: string, family_name: string) => matchName({ style_name, family_name });
+  assert.equal(name("Text Bold", "Atlante Variable"), "Atlante Variable Text Bold");
+  assert.equal(name("Bold", "Archivo"), "Archivo Bold");
+  assert.equal(name("Display Medium", "Graveur Display Variable"), "Graveur Display Variable Display Medium");
+  assert.equal(name("Runda Bold", "Runda"), "Runda Bold");
+  assert.equal(name("Karbid Pro Black Italic", "FF Karbid"), "Karbid Pro Black Italic");
+  assert.equal(name("Aktiv Grotesk Deva Italic", "Aktiv Grotesk Devanagari"), "Aktiv Grotesk Deva Italic");
+  assert.equal(name("Marine Bold", "Mariné"), "Marine Bold");
+  assert.equal(name("", "Runda"), "Runda");
+});
+
+test("int8 rows rank like the vectors they were scaled from", () => {
+  const styles = ["A", "B"].map(name => ({ family_name: name, style_name: name, foundry: "", slug: name }));
+  const hits = rankEmbeddings(Float32Array.from([1, .5]), Float32Array.from(Int8Array.from([127, 64, -20, 127])), styles);
+  assert.deepEqual(hits.map(hit => hit.family_name), ["A", "B"]);
+  assert.ok(hits[0]!.score > .999 && hits[0]!.score <= 1.0001);
 });

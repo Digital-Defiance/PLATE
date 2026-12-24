@@ -65,7 +65,9 @@ async function main(): Promise<void> {
   const fontIdSource = process.env.PLATE_FONTID_MODEL || path.join(WEB_DIR, "fonts", "fontid");
   const fontIdOut = path.join(fontsOut, "fontid");
   await fs.mkdir(fontIdOut, { recursive: true });
-  const fontIdFiles = ["embedder.onnx", "index.json", "index.f16.bin"];
+  // The index names its own vector format; exports without one are float16.
+  const fontIdMeta = await fs.readFile(path.join(fontIdSource, "index.json"), "utf8").then(JSON.parse, () => ({})) as { vectors?: string };
+  const fontIdFiles = ["embedder.onnx", "index.json", fontIdMeta.vectors === "int8" ? "index.i8.bin" : "index.f16.bin"];
   const hasModel = (await Promise.all(fontIdFiles.map(name =>
     fs.access(path.join(fontIdSource, name)).then(() => true, () => false)))).every(Boolean);
   await fs.writeFile(path.join(fontIdOut, "available.json"), JSON.stringify({ available: hasModel }));
