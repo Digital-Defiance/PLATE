@@ -12,7 +12,9 @@ Last reviewed: 2026-12-22
 - PLATE identifies typefaces by how they look. It stores a numeric description
   of each typeface's appearance, with its name.
 - Typeface designs are not subject to copyright in the United States.
-- PLATE does not distribute Adobe font files or Adobe specimen images.
+- PLATE does not distribute Adobe font files or Adobe specimen images. Its
+  published index does include numeric descriptions of how Adobe typefaces look,
+  computed from specimen images.
 - The published font model was trained on Google Fonts. It was not trained on
   Adobe specimens.
 
@@ -40,8 +42,8 @@ not save font files. The source is in
 | Item | Published in this repository? |
 |---|---|
 | Font model (`web/fonts/fontid/embedder.onnx`) | Yes. Trained on Google Fonts. |
-| Font index (`web/fonts/fontid/index.*`) | Yes. 9,122 styles, built from Google Fonts and fonts installed on a Mac. Not built from the Adobe specimens. |
-| Index that includes Adobe specimens | No |
+| Font index (`web/fonts/fontid/index.json`, `index.i8.bin`) | Yes. 41,326 styles: 9,122 built from Google Fonts and fonts installed on a Mac, plus 32,204 built from Adobe specimen images. For each style it holds a numeric description of how the lettering looks, stored as 8-bit numbers, with the family and style name. It holds no images and no font files. |
+| Index that includes Adobe specimens | Yes, as part of the index above. The numeric descriptions were computed from specimen images collected from fonts.adobe.com. The images themselves are not published. Results for Adobe fonts link to the family's page on Adobe Fonts. |
 | Adobe specimen images | No |
 | Adobe metadata catalog | Not in this repository. Published on [Hugging Face](https://huggingface.co/datasets/digitaldefiance/typography-substitution-benchmark) (11,817 styles at 1.0.0-rc.2): metadata and source links only. |
 | Adobe font files | Never collected as files, and not published |
