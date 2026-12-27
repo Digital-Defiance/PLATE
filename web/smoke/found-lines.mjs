@@ -59,9 +59,9 @@ try {
   await page.locator("#text-editor").waitFor({ timeout: 300000 });
   console.log("Converted the transparent Lantern logo.");
   const input = name => page.locator(`[data-text="${name}"]`);
-  const status = () => page.locator("#text-editor [role=status]").textContent();
+  const status = () => page.locator("#text-editor [data-text-status]").textContent();
   const settled = () => page.waitForFunction(() => {
-    const text = document.querySelector("#text-editor [role=status]").textContent;
+    const text = document.querySelector("#text-editor [data-text-status]").textContent;
     return /Fitted|Font matches/.test(text) && !/Checking|Identifying|Reading/.test(text);
   }, null, { timeout: 120000 });
 

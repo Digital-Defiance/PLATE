@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adobeLinks, decodeHalf, rankEmbeddings, matchName } from "../src/fontid.js";
+import { adobeLinks, decodeHalf, rankEmbeddings, matchConfidence, matchName, smallLetteringWarning } from "../src/fontid.js";
 
 test("decode the little-endian float16 index exported by FontID", () => {
   const bytes = Uint8Array.from([0x00, 0x3c, 0x00, 0xbc, 0x00, 0x38, 0x00, 0x00]);
@@ -75,6 +75,57 @@ test("include usable alternatives when closer matches cannot be loaded", () => {
   assert.equal(hits.length, 10);
   assert.deepEqual(hits.slice(-2).map(hit => hit.family_name), ["Family 9", "Family 10"]);
   assert.equal(hits[0]?.family_name, "Family 0");
+});
+
+test("confidence uses the next distinct family and abstains on invalid data", () => {
+  const hits = [{ family_name: "A", score: .9 }, { family_name: "A", score: .89 },
+    { family_name: "B", score: .5 }];
+  assert.equal(matchConfidence(hits, .3), "strong");
+  assert.equal(matchConfidence(hits, .5), "uncertain");
+  assert.equal(matchConfidence(hits.slice(0, 2), .1), null);
+  assert.equal(matchConfidence(hits, NaN), null);
+});
+
+test("warn only for valid small source-pixel lettering", () => {
+  assert.match(smallLetteringWarning(12)!, /12 pixels/);
+  assert.equal(smallLetteringWarning(16), null);
+  assert.equal(smallLetteringWarning(undefined), null);
+  assert.equal(smallLetteringWarning(NaN), null);
+});
+
+test("bound the expanded usable-font shortlist", () => {
+  const styles = Array.from({ length: 30 }, (_, i) => ({
+    family_name: `Family ${i}`, style_name: `Family ${i} Regular`, foundry: "", slug: `family-${i}`,
+  }));
+  const vectors = Float32Array.from(styles.flatMap((_, i) => [1, i / 10]));
+  const usable = new Set(styles.map(s => s.family_name));
+  const hits = rankEmbeddings(Float32Array.of(1, 0), vectors, styles, usable, 1000);
+  assert.equal(hits.length, 16);
+  assert.equal(rankEmbeddings(Float32Array.of(1, 0), vectors, styles, usable).length, 8);
+});
+
+test("select script references only for unambiguous lettering", async () => {
+  const { referenceGroup } = await import("../src/fontid-scripts.js");
+  assert.equal(referenceGroup("Ελληνικά γράμματα"), "greek");
+  assert.equal(referenceGroup("Русский текст"), "cyrillic");
+  assert.equal(referenceGroup("اللغة العربية 123"), "arabic");
+  assert.equal(referenceGroup("עברית"), "hebrew");
+  assert.equal(referenceGroup("हिन्दी भाषा"), "devanagari");
+  assert.equal(referenceGroup("日本語かな"), "japanese");
+  assert.equal(referenceGroup("한국어 漢字"), "korean");
+  assert.equal(referenceGroup("中文漢字"), "chinese");
+  assert.equal(referenceGroup("日本語", "jpn"), "japanese");
+  assert.equal(referenceGroup("漢字", "kor"), "korean");
+  assert.equal(referenceGroup("Latin العربية"), null);
+  assert.equal(referenceGroup("123 —"), null);
+  assert.equal(referenceGroup("Research"), null);
+});
+
+test("keep general matches without duplicating reference families", async () => {
+  const { withGeneralAlternatives } = await import("../src/fontid.js");
+  const style = (name: string) => ({ family_name: name, style_name: name + " Regular", foundry: "", slug: name, score: .5 });
+  const ref = { ...style("A"), reference: true as const };
+  assert.deepEqual(withGeneralAlternatives([ref], [style("A"), style("B")]).map(h => h.family_name), ["A", "B"]);
 });
 
 test("name the family when a catalog style is only a weight", () => {

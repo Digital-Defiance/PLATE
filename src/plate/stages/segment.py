@@ -63,6 +63,7 @@ def _build_palette(px: np.ndarray, cfg: Config) -> np.ndarray:
     sample = px if len(px) <= 200_000 else px[np.random.default_rng(0).choice(len(px), 200_000, replace=False)]
     data = _lab(sample.reshape(-1, 1, 3)).reshape(-1, 3).astype(np.float32)
     crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5)
+    cv2.setRNGSeed(0)
     _, _, centers = cv2.kmeans(data, cfg.max_colors, None, crit, 3, cv2.KMEANS_PP_CENTERS)
     rgb = cv2.cvtColor(centers.reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_LAB2RGB).reshape(-1, 3)
     return np.clip(np.round(rgb * 255), 0, 255).astype(np.uint8)

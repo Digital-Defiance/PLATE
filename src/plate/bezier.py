@@ -219,6 +219,96 @@ def _line_curve(p0, p1):
     return np.array([p0, p0 + d / 3, p0 + 2 * d / 3, p1])
 
 
+def _find_straight_runs(pts: np.ndarray, min_len: float = 24.0, max_dev: float = 0.28) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
+    """Find non-overlapping maximal straight sub-runs ``(i, j, p0, p1)`` in an open ~1px polyline.
+
+    Uses SVD line fits with a tight perpendicular gate (``max_dev`` and ``0.008 * L``)
+    so circles/arcs (even R=200px) are never flattened while long straight sides on
+    stadiums, rounded rectangles, pills, and chain links become exact line segments.
+    """
+    n = len(pts)
+    # N samples span roughly N-1 px of arc length; +1 prevents chord0 < min_len on straight lines.
+    min_pts = max(8, int(np.ceil(min_len)) + 1)
+    if n < min_pts:
+        return []
+    runs: list[tuple[int, int, np.ndarray, np.ndarray]] = []
+    i = 0
+    while i <= n - min_pts:
+        # Fast initial probe of length min_pts
+        seg0 = pts[i:i + min_pts]
+        c0, d0 = _line_fit(seg0)
+        nrm0 = np.array([-d0[1], d0[0]])
+        chord0 = float(np.linalg.norm(seg0[-1] - seg0[0]))
+        if chord0 < 0.75 * min_len or float(np.abs((seg0 - c0) @ nrm0).max()) > min(max_dev, max(0.18, STRAIGHT_RATIO * chord0)):
+            i += 1
+            continue
+        # Grow greedily with exponentially increasing probe steps, then step back by 1.
+        j = i + min_pts
+        best_j = j
+        best_c, best_d = c0, d0
+        step = 16
+        while step >= 1:
+            while j + step <= n:
+                cand = pts[i:j + step]
+                c, d = _line_fit(cand)
+                nrm = np.array([-d[1], d[0]])
+                chord = float(np.linalg.norm(cand[-1] - cand[0]))
+                if float(np.abs((cand - c) @ nrm).max()) <= min(max_dev, max(0.18, STRAIGHT_RATIO * chord)):
+                    j += step
+                    best_j, best_c, best_d = j, c, d
+                else:
+                    break
+            step //= 2
+        if float(np.linalg.norm(pts[best_j - 1] - pts[i])) < min_len:
+            i += 1
+            continue
+        # Project endpoints onto the fitted line; ensure unit direction follows pts order.
+        if np.dot(best_d, pts[best_j - 1] - pts[i]) < 0:
+            best_d = -best_d
+        p0 = best_c + best_d * float(np.dot(pts[i] - best_c, best_d))
+        p1 = best_c + best_d * float(np.dot(pts[best_j - 1] - best_c, best_d))
+        runs.append((i, best_j - 1, p0, p1))
+        i = best_j
+    return runs
+
+
+def _fit_with_straights(pts: np.ndarray, tol: float, t_start=None, t_end=None,
+                        closed: bool = False, min_len: float = 24.0, max_dev: float = 0.28):
+    """Fit an open polyline (or rotated closed loop) replacing long straight runs with exact lines."""
+    runs = _find_straight_runs(pts, min_len=min_len, max_dev=max_dev)
+    if not runs:
+        return None
+    curves = []
+    n = len(pts)
+    prev = 0
+    prev_tan = t_start
+    for idx_r, (a, b, p0, p1) in enumerate(runs):
+        line_dir = _norm(p1 - p0)
+        if a > prev:
+            arc_pts = pts[prev:a + 1].copy()
+            arc_pts[-1] = p0
+            if prev > 0:
+                arc_pts[0] = curves[-1][3]
+            elif closed and idx_r == 0 and runs[-1][1] == n - 1:
+                arc_pts[0] = runs[-1][3]
+            if len(arc_pts) >= 2:
+                curves.extend(fit_open(arc_pts, tol, prev_tan, -line_dir))
+        curves.append(_line_curve(p0, p1))
+        prev = b
+        prev_tan = line_dir
+    if prev < n - 1:
+        tail = pts[prev:].copy()
+        tail[0] = curves[-1][3]
+        if closed:
+            tail[-1] = curves[0][0]
+            end_tan = -_norm(runs[0][3] - runs[0][2]) if runs[0][0] == 0 else t_end
+        else:
+            end_tan = t_end
+        if len(tail) >= 2:
+            curves.extend(fit_open(tail, tol, prev_tan, end_tan))
+    return curves
+
+
 def _restore_reference_corners(P, Pd, corners, reference, k, limit):
     """Refine existing sharp corners from unblurred geometry, with the same line-fit gates."""
     R = resample_closed(reference, 1.0)
@@ -294,8 +384,16 @@ def contour_to_beziers(P, tol, corner_deg, smooth_px: float = 0.0, straighten: b
                 pts = np.vstack([pts[:1], pts[2:-2], pts[-1:]])
             if clean:
                 pts = smooth_open(pts, smooth_px)
-                if straighten and _straight(pts, 0.6 * tol):
-                    segs.append([_line_curve(pts[0], pts[-1])])
+                if straighten:
+                    if _straight(pts, 0.6 * tol):
+                        segs.append([_line_curve(pts[0], pts[-1])])
+                        continue
+                    orig_curves = fit_open(pts, tol)
+                    sub_curves = _fit_with_straights(pts, tol, min_len=max(24.0, 20.0 * tol))
+                    if sub_curves is not None and len(sub_curves) <= len(orig_curves):
+                        segs.append(sub_curves)
+                        continue
+                    segs.append(orig_curves)
                     continue
             segs.append(fit_open(pts, tol))
         curves = [c for s in segs for c in s]
@@ -308,4 +406,22 @@ def contour_to_beziers(P, tol, corner_deg, smooth_px: float = 0.0, straighten: b
     tb = _norm(P[(h + 1) % n] - P[h - 1])
     first = fit_open(P[:h + 1], tol, ta, -tb)
     second = fit_open(np.vstack([P[h:], P[:1]]), tol, tb, -ta)
-    return P[0], first + second
+    orig_loop = first + second
+    if straighten and n >= 48:
+        # Rotate to a curved point so no straight bar straddles the loop wrap seam.
+        win = 16
+        start_idx = 0
+        for i in range(0, n, 4):
+            seg_w = np.array([P[(i + j) % n] for j in range(win)])
+            cw, dw = _line_fit(seg_w)
+            nrm_w = np.array([-dw[1], dw[0]])
+            if float(np.abs((seg_w - cw) @ nrm_w).max()) > 0.4:
+                start_idx = (i + win // 2) % n
+                break
+        rot = np.vstack([np.roll(P, -start_idx, axis=0), P[start_idx:start_idx + 1]])
+        ta_r = _norm(rot[1] - rot[-2])
+        sub_curves = _fit_with_straights(rot, tol, t_start=ta_r, t_end=-ta_r,
+                                         closed=True, min_len=max(24.0, 20.0 * tol))
+        if sub_curves is not None and len(sub_curves) <= len(orig_loop):
+            return sub_curves[0][0], sub_curves
+    return P[0], orig_loop

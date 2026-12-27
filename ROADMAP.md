@@ -72,11 +72,15 @@ new opt-in work; it does not change the historical classical-engine audit result
 - [ ] Recover straight editable SVG text runs with local OCR, source ownership,
   supplied/installed-font matching, layout fitting, kerning/tracking and outlined
   fallbacks. This is the primary product goal, independent of `.ai` export.
-- [ ] Interactive font discovery/substitution: likely originals and similar-font
-  previews, source links, supplied/installed-font selection, Fit to original,
-  overlay comparison and editable spacing/curve controls. Optimize the selected
-  substitute; separate letterform similarity from layout accuracy. No catalogue
-  or automatic font-acquisition integration is implemented yet.
+- [x] Interactive font discovery/substitution (web OFL + local private verifier):
+  likely originals (FontID + 6.9 MB descriptor fusion + atlas verifier,
+  **32.6% / 53.0% / 78.0%** unconfounded 264-query OOS vs Adobe-only), offline
+  `35,055`-style Adobe→OFL SQLite table (`out/adobe-to-ofl-table/`, **97.9%**
+  category match), standalone `variable-finder.html` (**584** OFL variable fonts,
+  **105** Serif), in-editor `Match free variable fonts here` (`crop-descriptors.ts`
+  with exact `ageRMOSno` moments), `Show overlay` (straight + curved), `word-spacing`,
+  `font-variation-settings`, and `Copy Google Fonts <link> (OFL)`.
+  *(See `docs/ATLAS-VERIFIER.md`; Adobe-derived caches stay local under `out/`.)*
 - [ ] Detect and reconstruct curved baselines; validate editable text-on-path in
   SVG first and then Illustrator. Fit per-character spacing where supported while
   retaining a whole string; correct spelling and a close font are separate checks.

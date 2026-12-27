@@ -16,12 +16,15 @@
  */
 
 import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 import { buildBrowserBundles, injectMainBundle } from "./build-bundles.js";
 import { engineRevision } from "./build-revision.js";
+import { copyFontReferences } from "./build-font-references.js";
+import { OCR_LANGUAGES } from "./src/ocr-language.js";
 
 const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const SRC_DIR = path.join(WEB_DIR, "src");
@@ -58,9 +61,14 @@ async function main(): Promise<void> {
   const fontsOut = path.join(OUT_DIR, "fonts");
   await fs.mkdir(fontsOut, { recursive: true });
   await fs.copyFile(path.join(WEB_DIR, "fonts", "google-catalog.json"), path.join(fontsOut, "google-catalog.json"));
+  await fs.copyFile(path.join(WEB_DIR, "fonts", "google-coverage.json"), path.join(fontsOut, "google-coverage.json"));
   await fs.cp(path.join(WEB_DIR, "fonts", "substitutions"), path.join(fontsOut, "substitutions"), { recursive: true });
   await fs.copyFile(path.join(WEB_DIR, "substitutions.html"), path.join(OUT_DIR, "substitutions.html"));
   await build({ entryPoints: [path.join(SRC_DIR, "substitutions.ts")], outfile: path.join(OUT_DIR, "substitutions.js"),
+    bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true });
+  await fs.cp(path.join(WEB_DIR, "fonts", "variable"), path.join(fontsOut, "variable"), { recursive: true });
+  await fs.copyFile(path.join(WEB_DIR, "variable-finder.html"), path.join(OUT_DIR, "variable-finder.html"));
+  await build({ entryPoints: [path.join(SRC_DIR, "variable-finder.ts")], outfile: path.join(OUT_DIR, "variable-finder.js"),
     bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true });
   const fontIdSource = process.env.PLATE_FONTID_MODEL || path.join(WEB_DIR, "fonts", "fontid");
   const fontIdOut = path.join(fontsOut, "fontid");
@@ -74,6 +82,21 @@ async function main(): Promise<void> {
   if (hasModel) {
     for (const name of fontIdFiles) await fs.copyFile(path.join(fontIdSource, name), path.join(fontIdOut, name));
   }
+  const bundledReferences = path.join(fontIdSource, "references");
+  const referenceSource = process.env.PLATE_FONTID_REFERENCES ??
+    (await fs.access(path.join(bundledReferences, "manifest.json")).then(() => true, () => false)
+      ? bundledReferences : undefined);
+  if (referenceSource && !hasModel) throw new Error("Script references require a FontID model.");
+  await copyFontReferences(referenceSource, fontIdSource, fontIdOut);
+  // Calibration belongs to this exact model and index only.
+  const calibration = JSON.parse(await fs.readFile(path.join(WEB_DIR, "fonts", "fontid-confidence.json"), "utf8")) as
+    { sha256: Record<string, string> };
+  const matchesCalibration = hasModel && (await Promise.all(fontIdFiles.map(async name => {
+    const bytes = await fs.readFile(path.join(fontIdSource, name));
+    return createHash("sha256").update(bytes).digest("hex") === calibration.sha256[name];
+  }))).every(Boolean);
+  await fs.writeFile(path.join(fontIdOut, "confidence.json"),
+    JSON.stringify(matchesCalibration ? calibration : { available: false }));
   const runtimeOut = path.join(fontsOut, "runtime");
   await fs.mkdir(runtimeOut, { recursive: true });
   for (const name of ["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]) {
@@ -109,9 +132,14 @@ async function main(): Promise<void> {
     "tesseract-core-LICENSE.txt": "tesseract.js-core/LICENSE",
     "worker.min.js.LICENSE.txt": "tesseract.js/dist/worker.min.js.LICENSE.txt",
     "tessdata-README.txt": "@tesseract.js-data/eng/README.md",
+    "tessdata-LICENSE.txt": "tesseract.js/LICENSE.md",
   };
   await Promise.all(Object.entries(ocrAssets).map(([name, source]) =>
     fs.copyFile(path.join(modules, source), path.join(ocr, name))));
+  for (const language of Object.keys(OCR_LANGUAGES).filter(name => name !== "eng")) {
+    const name = `${language}.traineddata.gz`;
+    await fs.copyFile(path.join(modules, `@tesseract.js-data/${language}/4.0.0_best_int`, name), path.join(ocr, name));
+  }
 
   // Ship the Pages custom-domain file so every artifact deploy re-asserts the
   // domain (this workflow publishes only the artifact; without CNAME in it a

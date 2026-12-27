@@ -37,6 +37,13 @@ function render() {
   el<HTMLButtonElement>("prev").disabled = Number(source.value) <= 0;
   el<HTMLButtonElement>("next").disabled = Number(source.value) >= rows.length - 1;
   status.textContent = row.family + " · " + row.style + " — " + row.choices.length + " measured alternatives";
+  const varLink = document.querySelector<HTMLAnchorElement>('a[href^="./variable-finder.html"]');
+  if (varLink) {
+    const next = new URLSearchParams();
+    next.set("font", row.family);
+    if (new URLSearchParams(location.search).get("from") === "editor") next.set("from", "editor");
+    varLink.href = "./variable-finder.html?" + next.toString();
+  }
   row.choices.forEach((choice, slot) => {
     const card = document.createElement("article");
     card.className = "card";

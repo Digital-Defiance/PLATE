@@ -82,7 +82,7 @@ try {
   await selectRegion(80, 70, 638, 153);
   await page.waitForFunction(() => document.querySelector('[data-text="words"]').value === "VOTING LIBRARY",
     null, { timeout: 90000 }).catch(async error => {
-    const status = await page.locator("#text-editor [role=status]").textContent();
+    const status = await page.locator("#text-editor [data-text-status]").textContent();
     const recognized = await input("words").inputValue();
     throw new Error(`OCR did not complete. ${status} Text: ${recognized}. Requests: ${JSON.stringify(requests.slice(start))}`, { cause: error });
   });
@@ -96,19 +96,23 @@ try {
   }), JSON.stringify(ocrRequests));
   assert.ok(ocrRequests.filter(request => request.url.includes("/ocr/"))
     .every(request => request.url.startsWith(`${origin}/`)));
+  // A second OCR pass offers an alternative without overwriting the current text.
+  await input("ocr").click();
+  await page.waitForFunction(() => !document.querySelector('[data-text="ocr"]').disabled, null, { timeout: 90000 });
+  assert.equal(await input("words").inputValue(), "VOTING LIBRARY");
   // Georgia where installed; otherwise any other installed font from the picker.
   const pick = await input("font-picker").evaluate(select => {
     const names = [...select.options].map(option => option.value).filter(Boolean);
     return names.includes("Georgia") ? "Georgia" : names.find(name => !/^(serif|sans-serif|monospace|Arial)$/.test(name)) ?? names[0];
   });
   await input("font-picker").selectOption(pick);
-  assert.match(await page.locator("#text-editor [role=status]").textContent(), new RegExp(`Fitted ${pick}`));
+  assert.match(await page.locator("#text-editor [data-text-status]").textContent(), new RegExp(`Fitted ${pick}`));
   assert.equal(await page.locator(".text-overlay text[data-name=\"Live text\"]").getAttribute("font-family"), pick);
   await input("family").fill("Arial");
   await input("family").press("Tab");
   await input("weight").selectOption("700");
   await input("fit").click();
-  const fit = await page.locator("#text-editor [role=status]").textContent();
+  const fit = await page.locator("#text-editor [data-text-status]").textContent();
   const overlap = Number(fit.match(/overlap (\d+)%/)?.[1]);
   assert.ok(overlap >= 85, fit);
   assert.ok(await page.locator("#svg-preview [data-text-selected]").count() >= 10);
@@ -117,7 +121,7 @@ try {
   assert.equal(await page.locator("#svg-preview text").textContent(), "Voting library");
   // Keeping a line moves straight on to the next line PLATE found, with its outlines selected.
   assert.equal(await input("words").inputValue(), "EDITABLE");
-  assert.match(await page.locator("#text-editor [role=status]").textContent(), /^Kept “Voting library”\. Next: “EDITABLE”\./);
+  assert.match(await page.locator("#text-editor [data-text-status]").textContent(), /^Kept “Voting library”\. Next: “EDITABLE”\./);
   assert.ok(await page.locator("#svg-preview [data-text-selected]").count() >= 6);
 
   await selectRegion(83, 225, 460, 304);
@@ -164,6 +168,35 @@ try {
   assert.equal(await page.locator("#svg-preview textPath").count(), 0);
   await input("undo").click();
   assert.equal(await page.locator("#svg-preview text").count(), 0);
+  // Switch language and read a new accented line using the same-origin model.
+  await page.locator("[data-ocr-language]").selectOption("fra");
+  const frenchImage = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800; canvas.height = 340;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white"; ctx.fillRect(0, 0, 800, 340);
+    ctx.fillStyle = "#172643"; ctx.font = "bold 58px Arial";
+    ctx.fillText("ÉCOLE FRANÇAISE", 105, 135);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const oldSource = await page.locator("#source-preview img").getAttribute("src");
+  await page.locator("#file-input").setInputFiles({ name: "french.png", mimeType: "image/png",
+    buffer: Buffer.from(frenchImage, "base64") });
+  await page.waitForFunction(old => {
+    const img = document.querySelector("#source-preview img");
+    return img?.complete && img.naturalWidth && img.getAttribute("src") !== old;
+  }, oldSource, { timeout: 180000 });
+  const frenchStart = requests.length;
+  await selectRegion(80, 65, 710, 155);
+  await page.waitForFunction(() => document.querySelector('[data-text="words"]').value === "ÉCOLE FRANÇAISE",
+    null, { timeout: 90000 });
+  assert.ok(requests.slice(frenchStart).some(request => request.url.endsWith("fra.traineddata.gz")) ||
+    requests.some(request => request.url.endsWith("fra.traineddata.gz")));
+  await input("family").fill("Arial");
+  await input("family").press("Tab");
+  await input("fit").click();
+  await input("apply").click();
+  assert.equal(await page.locator("#svg-preview text").textContent(), "ÉCOLE FRANÇAISE");
   console.log(`Local OCR, ${overlap}% font fit, manual text correction before and after replacement, SVG download and undo verified.`);
 } finally {
   if (browser) await browser.close();

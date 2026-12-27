@@ -42,14 +42,16 @@ const base64 = (buffer: ArrayBuffer) => {
 async function inlineFonts(doc: Document, fonts: FontSources) {
   const root = doc.documentElement;
   const existing = Array.from(root.querySelectorAll("style"), style => style.textContent ?? "").join("\n");
-  const faces = new Map<string, { family: string; weight: string; style: string; text: string }>();
+  const faces = new Map<string, { family: string; weight: string; style: string; text: string; hasVar: boolean }>();
   for (const node of root.querySelectorAll("text")) {
     const family = (node.getAttribute("font-family") ?? "").split(",")[0]!.replace(/["']/g, "").trim();
     if (!family) continue;
     const weight = node.getAttribute("font-weight") || "400", style = node.getAttribute("font-style") || "normal";
+    const hasVar = /font-variation-settings\s*:/.test(node.getAttribute("style") ?? "");
     const key = `${family}|${weight}|${style}`;
-    const face = faces.get(key) ?? { family, weight, style, text: "" };
+    const face = faces.get(key) ?? { family, weight, style, text: "", hasVar: false };
     face.text += node.textContent ?? "";
+    if (hasVar) face.hasVar = true;
     faces.set(key, face);
   }
   const rules: string[] = [];
@@ -63,8 +65,12 @@ async function inlineFonts(doc: Document, fonts: FontSources) {
       try {
         const url = new URL("./google-fonts.js", import.meta.url).href;
         const { inlineGoogleFace } = await import(url) as typeof import("./google-fonts.js");
-        rules.push(await inlineGoogleFace({ family: face.family, weight: face.weight,
-          style: face.style === "italic" ? "italic" : "normal" }, face.text));
+        rules.push(await inlineGoogleFace({
+          family: face.family,
+          weight: face.weight,
+          style: face.style === "italic" ? "italic" : "normal",
+          ...(face.hasVar ? { weightRange: [100, 900] as [number, number] } : {}),
+        }, face.text));
       } catch {
         // Offline: the PNG falls back to an installed font for this text.
       }

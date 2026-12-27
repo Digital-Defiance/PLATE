@@ -47,6 +47,33 @@ but does not recover gradients. The redraw improves edge regularity and supplies
 editable gradients, while its lower overall SSIM reveals geometry/shading
 differences. It is **not an automatic PLATE improvement** or a fidelity winner.
 
+## Re-measured on current working tree (2026-12-26)
+
+Running `scripts/bench_gemini_pencil.py` on the current working tree (no new
+pipeline edits in this session; reflects earlier uncommitted changes in
+`src/plate/{masks.py,stages/complete.py,stages/gradient.py,stages/order.py}`):
+
+| Output | Objects | Gradients | SSIM | MAE | Gradient profile RMSE | Max straight-edge wobble (px) | Min edge coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **PLATE default** | **85** | **1** | **.9628** | **1.921** | **8.410** | .361 | **100%** |
+| PLATE max | 85 | 1 | .9634 | — | 8.433 | — | — |
+| **PLATE smooth** (straight-run snapping + anchor guard) | **69** | 0 | **.9650** | **1.797** | **7.920** | .510 (`0.0000` on 2/4, `.073` on 3rd) | **100%** |
+| PLATE source-sampled palette | 99 | 0 | .9642 | — | 8.642 | — | — |
+| Plain VTracer control | 303 | 0 | .9694 | 2.708 | 12.097 | .193 | 100% |
+| Independent clean redraw | 51 | 14 | .9568 | 2.224 | 5.316 | .0011 | 100% |
+
+Per-region RMSE on `PLATE default`:
+- `cyan_top`: **5.90** (≤10 goal met; beats VTracer `6.85`)
+- `pencil_cap` (1 detected linear/radial gradient, 5 stops): **3.34** (≤10 goal met; beats VTracer `12.06`)
+- `cyan_bottom`: **15.99** (above ≤10 goal; clean redraw `10.94`, VTracer `17.38`)
+
+Diagnostic note: blindly raising `grad_step_de` to `28.0` and lowering
+`grad_min_bands` to `3` merges the dark navy pencil body, chain, and cloud into
+one 28-band component (`resid=0.1082`), so global threshold loosening was rejected.
+Remaining visual/metric gaps: smooth gradient recovery for the cyan link and
+gold wood cone (`resid=0.0633–0.0852`), straight-edge wobble (`0.183–0.361px` vs
+`≤0.1px` goal), and a missing notch on the leftmost cyan link.
+
 ## What is measured
 
 Definitions and source coordinates live in

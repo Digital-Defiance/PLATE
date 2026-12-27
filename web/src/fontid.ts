@@ -17,7 +17,14 @@ interface Index {
   /** int8 rows are each scaled to 127; ranking divides by row length, so no scale is stored. */
   vectors?: "int8";
 }
-export interface FontHit extends Omit<Style, "match_family"> { score: number }
+export interface FontHit extends Omit<Style, "match_family"> { score: number; reference?: true }
+
+import { referenceGroup, type ReferenceGroup } from "./fontid-scripts.js";
+export { referenceGroup, referenceGroups } from "./fontid-scripts.js";
+interface ReferenceManifest {
+  version: number; dim: number; words_per_style: number;
+  groups: Partial<Record<ReferenceGroup, { file: string; style_indices: number[] }>>;
+}
 
 /** IEEE 754 binary16, as written by export_onnx.py. */
 export function decodeHalf(bytes: ArrayBuffer): Float32Array {
@@ -33,7 +40,7 @@ export function decodeHalf(bytes: ArrayBuffer): Float32Array {
 }
 
 export function rankEmbeddings(query: Float32Array, vectors: Float32Array, styles: Style[],
-  usableFamilies?: ReadonlySet<string>): FontHit[] {
+  usableFamilies?: ReadonlySet<string>, usableLimit = 4): FontHit[] {
   const dim = query.length;
   if (!dim || vectors.length !== dim * styles.length) throw new Error("Font index dimensions do not match.");
   const norm = Math.hypot(...query) || 1;
@@ -71,7 +78,7 @@ export function rankEmbeddings(query: Float32Array, vectors: Float32Array, style
   const top = families.slice(0, 8);
   if (!usableFamilies) return top;
   // Preserve the closest names while also offering fonts the editor can load.
-  const usable = families.filter(hit => usableFamilies.has(hit.family_name)).slice(0, 4);
+  const usable = families.filter(hit => usableFamilies.has(hit.family_name)).slice(0, Math.max(0, Math.min(16, usableLimit)));
   const included = new Set(top.map(hit => hit.slug || hit.family_name));
   return [...top, ...usable.filter(hit => !included.has(hit.slug || hit.family_name))];
 }
@@ -96,7 +103,46 @@ export function adobeLinks(hit: FontHit): { name: string; url: string }[] {
     ({ name: family_name, url: "https://fonts.adobe.com/fonts/" + encodeURIComponent(slug) }));
 }
 
+/** Keep general-index alternatives available for families without script references. */
+export function withGeneralAlternatives(reference: FontHit[], general: FontHit[]): FontHit[] {
+  const seen = new Set(reference.map(hit => hit.slug || hit.family_name));
+  return [...reference, ...general.filter(hit => {
+    const key = hit.slug || hit.family_name;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  })];
+}
+
 let loaded: Promise<{ index: Index; vectors: Float32Array; session: ort.InferenceSession }> | undefined;
+let referenceManifest: Promise<ReferenceManifest | null> | undefined;
+const referenceCache = new Map<ReferenceGroup, Promise<{ vectors: Float32Array; styles: Style[] } | null>>();
+
+async function loadReference(group: ReferenceGroup, index: Index) {
+  let pending = referenceCache.get(group);
+  if (!pending) {
+    pending = (async () => {
+      const base = new URL("./fonts/fontid/", import.meta.url);
+      referenceManifest ??= fetch(new URL("references.json", base)).then(r =>
+        r.ok ? r.json() as Promise<{ available: boolean; manifest?: ReferenceManifest }> : null)
+        .then(data => data?.available ? data.manifest ?? null : null).catch(() => null);
+      const manifest = await referenceManifest;
+      const entry = manifest?.groups[group];
+      if (!manifest || manifest.version !== 1 || manifest.dim !== index.dim ||
+          manifest.words_per_style !== 2 || !entry || entry.file !== group + ".f16.bin" ||
+          !entry.style_indices.length || new Set(entry.style_indices).size !== entry.style_indices.length ||
+          entry.style_indices.some(i => !Number.isInteger(i) || i < 0 || i >= index.styles.length)) return null;
+      const response = await fetch(new URL("references/" + entry.file, base));
+      if (!response.ok) return null;
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength !== entry.style_indices.length * manifest.words_per_style * index.dim * 2) return null;
+      return { vectors: decodeHalf(bytes),
+        styles: entry.style_indices.flatMap(i => [index.styles[i]!, index.styles[i]!]) };
+    })().catch(() => null);
+    referenceCache.set(group, pending);
+  }
+  return pending;
+}
 async function load() {
   const base = new URL("./fonts/fontid/", import.meta.url);
   ort.env.wasm.numThreads = 1;
@@ -116,7 +162,8 @@ async function load() {
   return { index: meta, vectors, session };
 }
 
-export async function identify(source: HTMLCanvasElement, usableFamilies?: ReadonlySet<string>): Promise<FontHit[]> {
+export async function identify(source: HTMLCanvasElement, usableFamilies?: ReadonlySet<string>, usableLimit = 4,
+  text = "", language?: string): Promise<FontHit[]> {
   loaded ??= load().catch(error => { loaded = undefined; throw error; });
   const { index, vectors, session } = await loaded;
   const windows = queryWindows(source, index.input_h, index.input_w);
@@ -126,5 +173,41 @@ export async function identify(source: HTMLCanvasElement, usableFamilies?: Reado
     const embedding = result.embedding!.data as Float32Array;
     for (let i = 0; i < mean.length; i++) mean[i]! += embedding[i]!;
   }
-  return rankEmbeddings(mean, vectors, index.styles, usableFamilies);
+  const group = referenceGroup(text, language);
+  const reference = group ? await loadReference(group, index) : null;
+  if (reference) {
+    const hits = rankEmbeddings(mean, reference.vectors, reference.styles, usableFamilies, usableLimit)
+      .map(hit => ({ ...hit, reference: true as const }));
+    return withGeneralAlternatives(hits, rankEmbeddings(mean, vectors, index.styles, usableFamilies, usableLimit));
+  }
+  return rankEmbeddings(mean, vectors, index.styles, usableFamilies, usableLimit);
+}
+
+/** Advisory only. A margin is the lead over the next distinct family, not a probability. */
+export function matchConfidence(hits: Pick<FontHit, "family_name" | "score">[], threshold: number):
+  "strong" | "uncertain" | null {
+  if (!Number.isFinite(threshold) || threshold < 0 || hits.length < 2) return null;
+  const first = hits[0]!;
+  const next = hits.find(hit => hit.family_name !== first.family_name);
+  if (!next || !Number.isFinite(first.score) || !Number.isFinite(next.score)) return null;
+  return first.score - next.score >= threshold ? "strong" : "uncertain";
+}
+
+let calibration: Promise<number | null> | undefined;
+export async function identifyConfidence(hits: FontHit[]): Promise<"strong" | "uncertain" | null> {
+  // The fixed-index calibration does not apply to script references.
+  if (hits.some(hit => hit.reference)) return null;
+  calibration ??= fetch(new URL("./fonts/fontid/confidence.json", import.meta.url))
+    .then(r => r.ok ? r.json() as Promise<{ signal?: string; threshold?: number }> : { signal: "", threshold: -1 })
+    .then(c => c.signal === "family-margin" && typeof c.threshold === "number" ? c.threshold : null)
+    .catch(() => null);
+  const threshold = await calibration;
+  return threshold === null ? null : matchConfidence(hits, threshold);
+}
+
+/** A conservative source-pixel warning based on the synthetic small-text experiment. */
+export function smallLetteringWarning(height: number | undefined): string | null {
+  if (height === undefined || !Number.isFinite(height) || height <= 0 || height >= 16) return null;
+  return "Lettering is about " + Math.round(height) +
+    " pixels high. Font matches may be unreliable. Try a higher-resolution original.";
 }

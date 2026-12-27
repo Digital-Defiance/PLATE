@@ -798,20 +798,67 @@
           <div class="text-step">
           <strong>2. Check the text</strong>
           <div class="text-grid">
-            <label>Text <input data-text="words" type="text" maxlength="140" autocomplete="off" placeholder="Type or correct the lettering" /></label>
+            <label>Text <input data-text="words" type="text" maxlength="140" autocomplete="off" placeholder="Type or correct the lettering" aria-describedby="text-spelling-hint" /></label>
           </div>
-          <button type="button" data-text="ocr" disabled>Read again (English)</button>
+          <p id="text-spelling-hint">Check for missing letters before identifying a font. They can change the suggestions substantially.</p>
+          <label>Reading language
+            <select data-ocr-language>
+              <option value="auto">Automatic (browser language)</option>
+              <option value="eng">English</option>
+              <option value="fra">French</option>
+              <option value="spa">Spanish</option>
+              <option value="deu">German</option>
+              <option value="pol">Polish</option>
+              <option value="tur">Turkish</option>
+              <option value="vie">Vietnamese</option>
+              <optgroup label="Greek and Cyrillic">
+                <option value="ell">Greek</option>
+                <option value="rus">Russian</option>
+                <option value="ukr">Ukrainian</option>
+              </optgroup>
+              <optgroup label="Other scripts">
+                <option value="ara">Arabic</option>
+                <option value="heb">Hebrew</option>
+                <option value="hin">Hindi</option>
+                <option value="jpn">Japanese</option>
+                <option value="kor">Korean</option>
+                <option value="chi_sim">Chinese (Simplified)</option>
+                <option value="chi_tra">Chinese (Traditional)</option>
+              </optgroup>
+            </select>
+          </label>
+          <p data-ocr-language-note aria-live="polite"></p>
+          <button type="button" data-ocr-language-suggestion hidden></button>
+          <button type="button" data-text="ocr" disabled>Try another reading</button>
+          <div data-ocr-alternate hidden>
+            <span data-ocr-alternate-label></span>
+            <button type="button" data-text="use-ocr-alternate">Use this reading</button>
+          </div>
           </div>
           <div class="text-step">
           <strong>3. Choose a font</strong>
           <button type="button" data-text="suggest" disabled>Identify font</button>
+          <p data-font-confidence role="status" hidden></p>
           <div class="text-row" data-font-results aria-label="Font suggestions"></div>
+          <button type="button" data-compare-more-fonts hidden>Compare more available fonts</button>
+          <p data-compare-more-note hidden>May download additional Google Fonts to compare against your lettering.</p>
           <div class="text-grid">
             <label>Available fonts <select data-text="font-picker"><option value="">Choose a font</option></select></label>
             <label>Font family <input data-text="family" type="text" list="google-font-families" value="Arial" maxlength="90" autocomplete="off" /></label>
             <datalist id="google-font-families"></datalist>
             <label>Weight <select data-text="weight"><option value="100">Thin</option><option value="200">Extra light</option><option value="300">Light</option><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semi bold</option><option value="700">Bold</option><option value="800">Extra bold</option><option value="900">Black</option></select></label>
             <label>Style <select data-text="font-style"><option value="normal">Normal</option><option value="italic">Italic</option></select></label>
+          </div>
+          <div data-variable-axes hidden style="margin-top:0.5rem;padding:0.55rem 0.65rem;border:1px solid rgba(128,128,128,0.28);border-radius:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;flex-wrap:wrap;">
+              <strong style="font-size:0.85em;">Variable OFL axes</strong>
+              <span style="display:flex;gap:0.35rem;">
+                <button type="button" data-auto-fit-axes style="font-size:0.78em;">Auto-fit axes</button>
+                <button type="button" data-reset-axes style="font-size:0.78em;">Reset</button>
+                <button type="button" data-open-variable-finder style="font-size:0.78em;">Finder ↗</button>
+              </span>
+            </div>
+            <div data-variable-axes-list style="display:grid;gap:0.35rem;"></div>
           </div>
           <button type="button" data-text="substitutions">Compare measured substitutes ↗</button>
           <p>PLATE searches Google Fonts after reading the selection. Type a Google Font name to load it, or upload your own font below.</p>

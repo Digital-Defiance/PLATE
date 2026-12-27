@@ -1,9 +1,10 @@
-import { refineGlyphs } from "./glyph-refine.js";
+import { refineGlyphs, refinePositionedGlyphs } from "./glyph-refine.js";
+import { canPositionLatin } from "./lettering-unicode.js";
 
 /** Browser-local raster measurements for a single selected line, straight or curved. */
 export interface Region { x: number; y: number; width: number; height: number }
-export interface FontChoice { family: string; weight: string; style?: "normal" | "italic" }
-export interface TextStyle extends FontChoice { size: number; tracking: number }
+export interface FontChoice { family: string; weight: string; style?: "normal" | "italic"; stretch?: number }
+export interface TextStyle extends FontChoice { size: number; tracking: number; wordSpacing?: number }
 export interface TextFit extends TextStyle {
   x: number; baseline: number; score: number; offsets: number[];
   /** Estimated overlap before the bounded spacing refinement. */
@@ -17,6 +18,8 @@ export const fontFamily = (family: string): string =>
     ? family : JSON.stringify(family);
 
 function canvasFont(face: FontChoice, size: number) {
+  // Chromium's Canvas2D ctx.font shorthand rejects percentage font-stretch (falling
+  // back to "10px sans-serif"), while continuous numeric weights (1-1000) work natively.
   return `${face.style === "italic" ? "italic " : ""}${face.weight} ${size}px ${fontFamily(face.family)}`;
 }
 
@@ -643,7 +646,7 @@ export function fitOnArc(doc: Document, region: Region,
       let offsets: number[] = [], score = b.score;
       // Refine along the arc, retaining the whole text run. Bound the search for
       // long strings and avoid splitting scripts that require contextual shaping.
-      if (!quick && /^[A-Z0-9 ]{2,24}$/.test(words)) {
+      if (!quick && words.length >= 2 && words.length <= 24 && canPositionLatin(words)) {
         const shifts = lay.chars.map(() => 0);
         for (const fraction of [.08, .04]) {
           for (let i = 0; i < shifts.length; i++) {
@@ -857,9 +860,39 @@ function restrictColour(ink: ReturnType<typeof measureInk>, pixels: ImageData, c
   for (let i = 0; i < matches.length; i++) ink.ocr.data.fill(matches[i] ? 0 : 255, i * 4, i * 4 + 3);
 }
 
-/** Black-on-white crop of a straight line's letters for OCR. */
-export function lineOcrCanvas(image: HTMLImageElement, region: Region, keep?: Target, colour?: string): HTMLCanvasElement {
-  const { canvas, ctx, sx, sy } = cropLine(image, region, 1600);
+/** Preserve native grayscale edges for an optional second OCR reading. */
+export function grayscaleOcrPixels(data: Uint8ClampedArray, width: number, height: number, keep?: Uint8Array): Uint8ClampedArray {
+  const gray = new Uint8ClampedArray(width * height);
+  const border: number[] = [];
+  for (let i = 0; i < gray.length; i++) {
+    const alpha = data[i * 4 + 3]! / 255;
+    const lum = .299 * data[i * 4]! + .587 * data[i * 4 + 1]! + .114 * data[i * 4 + 2]!;
+    gray[i] = 255 - (255 - lum) * alpha;
+    if (i < width || i >= width * (height - 1) || i % width === 0 || i % width === width - 1) border.push(gray[i]!);
+  }
+  border.sort((a, b) => a - b);
+  const invert = (border[Math.floor(border.length / 2)] ?? 255) < 128;
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < gray.length; i++) {
+    let included = !keep;
+    if (keep) {
+      const x = i % width, y = Math.floor(i / width);
+      for (let dy = -1; dy <= 1 && !included; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const u = x + dx, v = y + dy;
+        if (u >= 0 && u < width && v >= 0 && v < height && keep[v * width + u]) { included = true; break; }
+      }
+    }
+    const value = included ? (invert ? 255 - gray[i]! : gray[i]!) : 255;
+    out.fill(value, i * 4, i * 4 + 3);
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+/** Crop a straight line's letters for OCR. The default remains binary. */
+export function lineOcrCanvas(image: HTMLImageElement, region: Region, keep?: Target, colour?: string,
+  mode: "binary" | "gray" = "binary"): HTMLCanvasElement {
+  const { canvas, ctx, sx, sy } = cropLine(image, region, 1600, mode === "gray" ? 1 : 3);
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const ink = measureInk(pixels);
   if (keep) restrictInk(ink, canvas.width, keep, region, sx, sy);
@@ -870,7 +903,12 @@ export function lineOcrCanvas(image: HTMLImageElement, region: Region, keep?: Ta
   const context = out.getContext("2d")!;
   context.fillStyle = "white";
   context.fillRect(0, 0, out.width, out.height);
-  context.putImageData(ink.ocr, 16 - ink.left, 16 - ink.top, ink.left, ink.top, ink.right - ink.left, ink.bottom - ink.top);
+  let ocr = ink.ocr;
+  if (mode === "gray") {
+    ocr = ctx.createImageData(canvas.width, canvas.height);
+    ocr.data.set(grayscaleOcrPixels(pixels.data, canvas.width, canvas.height, keep ? ink.mask : undefined));
+  }
+  context.putImageData(ocr, 16 - ink.left, 16 - ink.top, ink.left, ink.top, ink.right - ink.left, ink.bottom - ink.top);
   return out;
 }
 
@@ -908,8 +946,8 @@ export function lineLetterImage(image: HTMLImageElement, region: Region, det: Li
   return canvas;
 }
 
-export function cropLine(image: HTMLImageElement, region: Region, maxSize: number) {
-  const scale = Math.min(maxSize / region.width, maxSize / region.height, 3);
+export function cropLine(image: HTMLImageElement, region: Region, maxSize: number, maxScale = 3) {
+  const scale = Math.min(maxSize / region.width, maxSize / region.height, maxScale);
   const canvas = image.ownerDocument.createElement("canvas");
   canvas.width = Math.max(1, Math.round(region.width * scale));
   canvas.height = Math.max(1, Math.round(region.height * scale));
@@ -966,8 +1004,107 @@ export function measureInk(pixels: ImageData) {
   return { mask, left, top, right, bottom, hex, ocr };
 }
 
+/** Render a source-vs-fit red/blue overlap canvas (source=red, fit=blue, overlap=dark). */
+export function renderDiffCanvas(
+  image: HTMLImageElement,
+  region: Region,
+  words: string,
+  fit: TextFit,
+  keep?: Target,
+  colour?: string,
+  maxWidth = 480,
+): HTMLCanvasElement {
+  const { canvas, ctx, sx, sy } = cropLine(image, region, maxWidth);
+  const { width, height } = canvas;
+  const pixels = ctx.getImageData(0, 0, width, height);
+  const ink = measureInk(pixels);
+  if (keep) restrictInk(ink, width, keep, region, sx, sy);
+  if (keep) restrictColour(ink, pixels, colour);
+
+  const testCanvas = image.ownerDocument.createElement("canvas");
+  testCanvas.width = width;
+  testCanvas.height = height;
+  const tctx = testCanvas.getContext("2d")!;
+  tctx.font = canvasFont(fit, fit.size * sy);
+  tctx.fontKerning = "normal";
+  if ("letterSpacing" in tctx) tctx.letterSpacing = `${fit.tracking * sx}px`;
+  if ("wordSpacing" in tctx) tctx.wordSpacing = `${(fit.wordSpacing ?? 0) * sx}px`;
+  tctx.fillStyle = "#000";
+  tctx.fillText(words, (fit.x - region.x) * sx, (fit.baseline - region.y) * sy);
+  const rendered = tctx.getImageData(0, 0, width, height).data;
+
+  const out = image.ownerDocument.createElement("canvas");
+  out.width = width;
+  out.height = height;
+  const octx = out.getContext("2d")!;
+  const imgData = octx.createImageData(width, height);
+  const dst = imgData.data;
+  for (let i = 0; i < ink.mask.length; i++) {
+    const q = ink.mask[i] === 1 ? 1 : 0;
+    const c = rendered[i * 4 + 3]! > 127 ? 1 : 0;
+    const p = i * 4;
+    if (q && c) {
+      // Exact overlap: dark slate.
+      dst[p] = 18; dst[p + 1] = 24; dst[p + 2] = 38;
+    } else if (q) {
+      // Source-only ink: warm red/coral.
+      dst[p] = 230; dst[p + 1] = 56; dst[p + 2] = 48;
+    } else if (c) {
+      // Candidate-only ink: crisp blue/cyan.
+      dst[p] = 28; dst[p + 1] = 148; dst[p + 2] = 238;
+    } else {
+      dst[p] = 255; dst[p + 1] = 255; dst[p + 2] = 255;
+    }
+    dst[p + 3] = 255;
+  }
+  octx.putImageData(imgData, 0, 0);
+  return out;
+}
+
+/** Render a red/blue overlap canvas for curved lettering on an arc. */
+export function renderArcDiffCanvas(
+  doc: Document,
+  region: Region,
+  target: Target,
+  arc: Arc,
+  words: string,
+  fit: TextFit,
+): HTMLCanvasElement {
+  const { width, height, mask, scale } = target;
+  const layCanvas = doc.createElement("canvas");
+  layCanvas.width = width;
+  layCanvas.height = height;
+  const ctx = layCanvas.getContext("2d")!;
+  const lay = advances(ctx, fit, words);
+  const scaledArc: Arc = { cx: (arc.cx - region.x) * scale, cy: (arc.cy - region.y) * scale,
+    r: arc.r * scale, dir: arc.dir, mid: arc.mid };
+  const shifts = fit.offsets.length ? fit.offsets.map((v) => v * scale) : undefined;
+  ctx.fillStyle = "#000";
+  drawOnArc(ctx, lay, fit.size * scale, scaledArc, fit.x * scale, fit.tracking * scale, shifts);
+  const rendered = ctx.getImageData(0, 0, width, height).data;
+
+  const out = doc.createElement("canvas");
+  out.width = width;
+  out.height = height;
+  const octx = out.getContext("2d")!;
+  const imgData = octx.createImageData(width, height);
+  const dst = imgData.data;
+  for (let i = 0; i < mask.length; i++) {
+    const q = mask[i] === 1 ? 1 : 0;
+    const c = rendered[i * 4 + 3]! > 127 ? 1 : 0;
+    const p = i * 4;
+    if (q && c) { dst[p] = 18; dst[p + 1] = 24; dst[p + 2] = 38; }
+    else if (q) { dst[p] = 230; dst[p + 1] = 56; dst[p + 2] = 48; }
+    else if (c) { dst[p] = 28; dst[p + 1] = 148; dst[p + 2] = 238; }
+    else { dst[p] = 255; dst[p + 1] = 255; dst[p + 2] = 255; }
+    dst[p + 3] = 255;
+  }
+  octx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 export function fitFonts(image: HTMLImageElement, region: Region, words: string,
-  faces: FontChoice[], keep?: Target, colour?: string): { fits: TextFit[]; colour: string } {
+  faces: FontChoice[], keep?: Target, colour?: string, quick = false): { fits: TextFit[]; colour: string } {
   // Small, widely tracked lines lose punctuation and stroke detail at 480px.
   // Keep a higher fitting resolution for these long, shallow selections.
   const fitWidth = region.width / Math.max(1, region.height) > 8 && region.height < 100
@@ -983,19 +1120,22 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
   for (const face of faces) {
     let best: TextFit | undefined;
     let bestPixels: Uint8ClampedArray | undefined;
-    let position: { size: number; tracking: number; x: number; baseline: number } | undefined;
+    let position: { size: number; tracking: number; x: number; baseline: number; wordSpacing: number } | undefined;
     const supportsTracking = "letterSpacing" in ctx;
+    const supportsWordSpacing = "wordSpacing" in ctx;
     if (supportsTracking) ctx.letterSpacing = "0px";
+    if (supportsWordSpacing) ctx.wordSpacing = "0px";
     ctx.fontKerning = "normal";
     ctx.font = canvasFont(face, 48);
     const reference = ctx.measureText(words);
     const seed = 48 * (ink.bottom - ink.top) /
       Math.max(1, reference.actualBoundingBoxAscent + reference.actualBoundingBoxDescent);
-    function evaluate(size: number, tracking: number, x: number, baseline: number) {
+    function evaluate(size: number, tracking: number, x: number, baseline: number, wordSpacing = 0) {
       if (size < 1) return;
       const testContext = ctx;
       testContext.font = canvasFont(face, size);
       if (supportsTracking) testContext.letterSpacing = `${tracking}px`;
+      if (supportsWordSpacing) testContext.wordSpacing = `${wordSpacing}px`;
       testContext.clearRect(0, 0, width, height);
       testContext.fillText(words, x, baseline);
       const rendered = testContext.getImageData(0, 0, width, height).data;
@@ -1007,13 +1147,13 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
       }
       const score = overlap / union;
       if (!best || score > best.score) {
-        best = { ...face, size: size / sy, tracking: tracking / sx, x: region.x + x / sx,
-          baseline: region.y + baseline / sy, score, offsets: [] };
+        best = { ...face, size: size / sy, tracking: tracking / sx, wordSpacing: wordSpacing / sx,
+          x: region.x + x / sx, baseline: region.y + baseline / sy, score, offsets: [] };
         bestPixels = rendered;
-        position = { size, tracking, x, baseline };
+        position = { size, tracking, x, baseline, wordSpacing };
       }
     }
-    for (const factor of [.78, .88, .94, 1, 1.06, 1.14, 1.25]) {
+    for (const factor of quick ? [.92, 1, 1.08] : [.78, .88, .94, 1, 1.06, 1.14, 1.25]) {
       const size = seed * factor;
       ctx.font = canvasFont(face, size);
       if (supportsTracking) ctx.letterSpacing = "0px";
@@ -1021,16 +1161,16 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
       const glyphWidth = bounds.actualBoundingBoxLeft + bounds.actualBoundingBoxRight;
       const gaps = Math.max(1, Array.from(words).length - 1);
       const estimated = Math.max(-size * .27, Math.min(size * .42, (ink.right - ink.left - glyphWidth) / gaps));
-      const trackings = supportsTracking ? [estimated, estimated - size * .035, estimated + size * .035, 0] : [0];
+      const trackings = supportsTracking ? (quick ? [estimated, 0] : [estimated, estimated - size * .035, estimated + size * .035, 0]) : [0];
       for (const tracking of trackings) {
-        for (const shift of [-1, 0, 1]) {
+        for (const shift of quick ? [0] : [-1, 0, 1]) {
           const x = ink.left + bounds.actualBoundingBoxLeft + shift;
           const baseline = ink.bottom - bounds.actualBoundingBoxDescent;
           evaluate(size, tracking, x, baseline);
         }
       }
     }
-    for (const step of [2, 1, .5, .25, .125]) {
+    for (const step of quick ? [] : [2, 1, .5, .25, .125]) {
       const base = position;
       if (!base) break;
       const { size, x, baseline, tracking } = base;
@@ -1046,13 +1186,69 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
         }
       }
     }
-    if (best && bestPixels) {
+    if (!quick && supportsWordSpacing && /\s/.test(words) && position) {
+      const wsBase = position;
+      for (const frac of [-0.25, -0.12, 0.12, 0.25, 0.45, 0.7]) {
+        const ws = wsBase.size * frac;
+        evaluate(wsBase.size, wsBase.tracking, wsBase.x, wsBase.baseline, ws);
+        if (supportsTracking) {
+          evaluate(wsBase.size, wsBase.tracking - ws * 0.08, wsBase.x, wsBase.baseline, ws);
+        }
+      }
+      // Fine-tune x + wordSpacing after a word-spacing win.
+      if (position.wordSpacing !== 0) {
+        for (const step of [2, 1, 0.5]) {
+          const b = position;
+          for (const d of [-step, step]) {
+            evaluate(b.size, b.tracking, b.x + d, b.baseline, b.wordSpacing);
+            evaluate(b.size, b.tracking, b.x, b.baseline, b.wordSpacing + d);
+            if (supportsTracking) {
+              evaluate(b.size, b.tracking + d * 0.25, b.x, b.baseline, b.wordSpacing - d * 0.5);
+            }
+          }
+        }
+      }
+    }
+    if (quick && best) {
+      fits.push(best);
+    } else if (best && bestPixels) {
       const pixels = bestPixels;
       const mask = Uint8Array.from(ink.mask, (_, i) => Number(pixels[i * 4 + 3]! > 127));
       best.unrefinedScore = best.score;
       const refined = refineGlyphs(words, ink.mask, mask, width, sx, best.size * sx * .16);
       best.offsets = refined.offsets;
       best.score = refined.score;
+      // Touching glyphs cannot be separated by column projections. Render each
+      // glyph at its kerned position to retain its complete outline.
+      if (!best.offsets.length && canPositionLatin(words) &&
+          width * height * words.length <= 8_000_000 && words.length <= 50) {
+        ctx.font = canvasFont(face, best.size * sy);
+        ctx.fontKerning = "normal";
+        if (supportsTracking) ctx.letterSpacing = "0px";
+        if (supportsWordSpacing) ctx.wordSpacing = "0px";
+        const glyphs: Uint8Array[] = [];
+        let prefix = "";
+        let spacesSeen = 0;
+        const x = (best.x - region.x) * sx, baseline = (best.baseline - region.y) * sy;
+        const wsPx = (best.wordSpacing ?? 0) * sx;
+        for (const [i, char] of Array.from(words).entries()) {
+          const advance = ctx.measureText(prefix + char).width - ctx.measureText(char).width;
+          if (char !== " ") {
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillText(char, x + advance + i * best.tracking * sx + spacesSeen * wsPx, baseline);
+            const data = ctx.getImageData(0, 0, width, height).data;
+            glyphs.push(Uint8Array.from(ink.mask, (_, p) => Number(data[p * 4 + 3]! > 127)));
+          } else {
+            spacesSeen++;
+          }
+          prefix += char;
+        }
+        const separate = refinePositionedGlyphs(words, ink.mask, glyphs, width, sx, best.size * sx * .2);
+        if (separate?.offsets.length && separate.score > best.score + .005) {
+          best.offsets = separate.offsets;
+          best.score = separate.score;
+        }
+      }
       fits.push(best);
     }
   }

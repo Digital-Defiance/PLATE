@@ -87,6 +87,16 @@ def _assert_equivalent(data: bytes, filename: str, overrides: dict | None) -> No
     assert out["svg"] == _cli_svg(data, filename, overrides)
 
 
+def test_kmeans_palette_is_deterministic_across_repeated_runs(samples: Path) -> None:
+    """Regression: cv2.kmeans() must not drift across repeated calls via global RNG."""
+    data = (samples / "shaded.png").read_bytes()
+    overrides = {"preset": "compact", "maxColors": 4, "upscale": 2.0}
+    first = convert_bytes(data, "shaded.png", overrides)["svg"]
+    second = convert_bytes(data, "shaded.png", overrides)["svg"]
+    assert first == second
+    assert first == _cli_svg(data, "shaded.png", overrides)
+
+
 # ---------------------------------------------------------------------------
 # Generators: valid override maps + small synthetic PNGs
 # ---------------------------------------------------------------------------

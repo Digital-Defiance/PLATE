@@ -41,7 +41,7 @@ try {
   });
   console.log("Converted the Lantern logo.");
   const input = name => page.locator(`[data-text="${name}"]`);
-  const status = () => page.locator("#text-editor [role=status]").textContent();
+  const status = () => page.locator("#text-editor [data-text-status]").textContent();
 
   // A plain rectangle around the arched title, as a person would draw it.
   await input("select").click();
@@ -62,15 +62,15 @@ try {
     throw new Error(`Curved OCR failed. ${await status()} Text: ${await input("words").inputValue()}`, { cause: error });
   });
   // Reading is followed by font identification with the FontID model when the build has one.
-  await page.waitForFunction(() => /Fitted|Font matches|Text read|Read “/.test(document.querySelector("#text-editor [role=status]").textContent) &&
-    !/Checking|Identifying/.test(document.querySelector("#text-editor [role=status]").textContent),
+  await page.waitForFunction(() => /Fitted|Font matches|Text read|Read “/.test(document.querySelector("#text-editor [data-text-status]").textContent) &&
+    !/Checking|Identifying/.test(document.querySelector("#text-editor [data-text-status]").textContent),
     null, { timeout: 120000 }).catch(async error => { throw new Error(`No fit after reading. ${await status()}`, { cause: error }); });
   assert.doesNotMatch(await status(), /unavailable/);
   assert.equal(await page.locator("#source-preview .text-overlay textPath").textContent(), "LANTERN");
 
   await input("suggest").click();
   await page.waitForFunction(() => document.querySelectorAll("[data-font-results] button").length > 0 &&
-    !/Checking|Identifying/.test(document.querySelector("#text-editor [role=status]").textContent), null, { timeout: 120000 });
+    !/Checking|Identifying/.test(document.querySelector("#text-editor [data-text-status]").textContent), null, { timeout: 120000 });
   const results = await page.locator("[data-font-results] button, [data-font-results] p").allTextContents();
   console.log(`Font matches: ${results.join(" | ")}`);
   const fitted = await status();
