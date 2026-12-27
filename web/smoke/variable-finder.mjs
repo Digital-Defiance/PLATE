@@ -81,9 +81,11 @@ try {
   assert.match(updatedCss || "", /"wght" 650\.0/);
   await page.locator("article.card button.copy-btn").first().click();
   await page.screenshot({ path: SHOT, fullPage: false });
-  // Verify bidirectional link preserves ?font= and ?from=editor context.
-  await page.goto(`${baseUrl}?font=kreon&from=editor`, { waitUntil: "domcontentloaded" });
+  // Verify bidirectional link preserves ?font= and ?from=editor context + ?variations= pre-fills sliders.
+  await page.goto(`${baseUrl}?font=kreon&from=editor&variations=${encodeURIComponent('"wght" 675.0')}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll("article.card").length === 12);
+  const prefilledCss = await page.locator("article.card pre").first().textContent();
+  assert.match(prefilledCss || "", /"wght" 675\.0/);
   const firstUse = page.locator("article.card button.use-btn").first();
   assert.equal(await firstUse.isDisabled(), false);
   const staticHref = await page.locator('a[href^="./substitutions.html"]').getAttribute("href");

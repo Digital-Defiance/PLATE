@@ -10,6 +10,7 @@ import {
   type VariableSpaceMeta,
 } from "./variable-space.js";
 import type { CatalogFamily } from "./substitution-faces.js";
+import { parseVariationValues } from "./inline-axes.js";
 
 const BASE_PATH = "./fonts/variable";
 
@@ -95,6 +96,7 @@ async function init(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const fromEditor = params.get("from") === "editor";
   const requestedFont = params.get("font")?.trim().toLowerCase() ?? "";
+  const requestedVariations = params.get("variations")?.trim() ?? "";
   const requestedCategory = params.get("category")?.trim().toLowerCase() ?? "";
 
   const staticLink = document.querySelector<HTMLAnchorElement>('a[href^="./substitutions.html"]');
@@ -160,8 +162,9 @@ async function init(): Promise<void> {
       const displayName = h.family.replace(/\b\w/g, (c) => c.toUpperCase());
       const catEntry = resolveCatalogEntry(h.family, catalog);
       ensureStylesheet(h.family, h.axes);
-      const axisValues: Record<string, number> = {};
-      for (const a of h.axes) axisValues[a.tag] = a.default;
+      const axisValues: Record<string, number> = requestedVariations
+        ? parseVariationValues(requestedVariations, h.axes)
+        : Object.fromEntries(h.axes.map((a) => [a.tag, a.default]));
       const preview = el("div", { class: "preview" }, [text]);
       preview.style.fontFamily = `"${displayName}", sans-serif`;
       const css = el("pre", {}, [formatVariationSettings(axisValues)]);
@@ -184,6 +187,7 @@ async function init(): Promise<void> {
         }
         css.textContent = formatVariationSettings(axisValues);
       };
+      applyAxes();
       copyBtn.addEventListener("click", () => {
         const textToCopy = css.textContent || "";
         const flash = (label: string): void => {
@@ -216,14 +220,15 @@ async function init(): Promise<void> {
 
       const sliderBox = el("div", { class: "axis-sliders" });
       for (const a of h.axes.slice(0, 6)) {
-        const valSpan = el("span", {}, [a.default.toFixed(0)]);
+        const initVal = axisValues[a.tag] ?? a.default;
+        const valSpan = el("span", {}, [initVal.toFixed(0)]);
         const step = a.max - a.min <= 20 ? "0.5" : "1";
         const slider = el("input", {
           type: "range",
           min: String(a.min),
           max: String(a.max),
           step,
-          value: String(a.default),
+          value: String(initVal),
           "aria-label": `${displayName} ${a.tag}`,
         });
         slider.addEventListener("input", () => {
