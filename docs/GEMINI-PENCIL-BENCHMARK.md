@@ -47,6 +47,23 @@ but does not recover gradients. The redraw improves edge regularity and supplies
 editable gradients, while its lower overall SSIM reveals geometry/shading
 differences. It is **not an automatic PLATE improvement** or a fidelity winner.
 
+## Re-measured with single-shape smooth gradient recovery (2026-12-27)
+
+Added `_fit_single_shape_gradients()` in `src/plate/stages/gradient.py`: any
+single non-background shape whose eroded interior carries a smooth colour ramp
+(`flat_rmse >= 0.025`, `span >= 20 RGB`, `resid <= min(grad_max_residual, 0.55 * flat_rmse)`)
+now receives a fitted linear/radial gradient even when it quantizes into fewer
+than `grad_min_bands` shapes.
+
+| Output | Objects | Gradients | SSIM | Gradient profile RMSE |
+|---|---:|---:|---:|---:|
+| **PLATE default** | 85 | **1 → 10** | **.9628 → .9639** | 8.410 |
+| **PLATE max** | 85 | **1 → 10** | **.9634 → .9644** | 8.433 |
+| **PLATE smooth** | 69 | **0 → 13** | **.9650 → .9661** | 7.920 |
+| **PLATE source-sampled palette** | 99 | **0 → 6** | **.9642 → .9649** | 8.642 |
+| Plain VTracer control | 303 | 0 | .9694 | 12.097 |
+| Independent clean redraw | 51 | 14 | .9568 | 5.316 |
+
 ## Re-measured on current working tree (2026-12-26)
 
 Running `scripts/bench_gemini_pencil.py` on the current working tree (no new

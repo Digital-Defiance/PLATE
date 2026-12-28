@@ -1,5 +1,57 @@
 # STATUS (update this at the end of every work session)
 
+## Full `plate bakeoff` scorecard (`0.857` vs VTracer `0.500`), core sweep & gradient recovery
+
+- **`plate bakeoff` (24-scene synthetic corpus, `/tmp/bo/out/report.html`):**
+  - `plate`: **`0.857`** composite, **`6.7`** anchors/shape, `0.3s`/scene (`scene07_jpg` `1.000`, `scene18` `0.996`, `scene17` `0.987`, `scene02` `0.984`).
+  - `vtracer`: `0.500` composite, `23.0` anchors/shape, `0.0s`/scene.
+  - `vtracer-cutout`: `0.489` composite, `34.1` anchors/shape, `0.0s`/scene.
+  - `plate` led on **24/24** scenes. *(Note: `potrace-color` skipped — optional `potrace` module not installed in `.venv`.)*
+- **Verified single-shape smooth gradient recovery (`src/plate/stages/gradient.py`) broadly:**
+
+- **Verified single-shape smooth gradient recovery (`src/plate/stages/gradient.py`) broadly:**
+  - Added `test_single_shape_gradient_recovery_skips_flat_noisy_shapes()` in
+    `tests/test_gradient_bands.py` confirming flat shapes with ±3 RGB JPEG-like
+    noise never receive spurious gradients.
+  - **Core engine pytest sweep (16 files):** **295/295 passed** (`2m41s`, including
+    `gradient`, `gradient_bands`, `gradient_axis_coordinates`, `research_force_logo`,
+    `gemini_pencil_benchmark`, `lantern_voting_benchmark`, `pipeline`, `bakeoff`,
+    `robustness`, `web_equivalence_property`, `web_noise_property`,
+    `web_privacy_property`, `illustrator`, `illustrator_layers`, `audit_bugs`,
+    `controls`).
+  - **`plate bench samples`:** `donut_alpha` `2` shapes / `11` anchors / `.9939`
+    SSIM (vs VTracer `249` / `373` / `.9432`), `face` `8` / `43` / `100%` prim /
+    `.9919`, `overlap` `3` / `12` / `100%` prim / `.9935`, `shaded` `5` / `39` /
+    `100%` prim / `.9577`, `stack3` `4` / `16` / `100%` prim / `.9968`, `ui_card`
+    `5` / `14` / `.9788`.
+  - **`lantern_voting` primitive element audit:** `36/85` shapes already snapped
+    (`26` rects, `8` polygons, `2` ellipses); remaining `49` `<path>` elements
+    are primarily letterforms and lantern curves/ring.
+
+## Pushed `edaaeb9` + single-shape smooth gradient recovery (`gemini_pencil` `0 → 13` gradients, `SSIM .9661`)
+
+- **Committed & pushed `edaaeb9` (`c7f82ef..edaaeb9` on `origin/main`):**
+  - Auto-discovery and un-rotation of tilted straight lines (`±45°`) in
+    `findLineCandidates()` and `TextEditor.readable()`.
+- **Single-shape smooth gradient recovery (`src/plate/stages/gradient.py`):**
+  - Added `_fit_single_shape_gradients()` complementing the multi-band path:
+    any single non-background shape whose eroded interior fits a linear/radial
+    gradient cleanly (`flat_rmse >= 0.025`, `span >= 20 RGB`,
+    `resid <= min(grad_max_residual, 0.55 * flat_rmse)`) receives a smooth
+    `<linearGradient>`/`<radialGradient>` even when quantized into fewer than
+    `grad_min_bands` (6) shapes.
+  - **`scripts/bench_gemini_pencil.py` (strictly improved on every PLATE recipe):**
+    - `plate-default`: gradients `1 →` **`10`**, SSIM `.9628 →` **`.9639`** (`profile_RMSE=8.410`)
+    - `plate-max`: gradients `1 →` **`10`**, SSIM `.9634 →` **`.9644`** (`profile_RMSE=8.433`)
+    - `plate-smooth`: gradients `0 →` **`13`** (matching `13/14` in the clean reference!), SSIM `.9650 →` **`.9661`** (`profile_RMSE=7.920`)
+    - `plate-palette`: gradients `0 →` **`6`**, SSIM `.9642 →` **`.9649`** (`profile_RMSE=8.642`)
+  - **Verified:** **148/148** passed (`test_robustness`, `test_bakeoff`,
+    `test_web_equivalence_property`), **66/67** gradient/pipeline/benchmark
+    tests passed (updated the old `work_size=200` `gradients == 0` pin in
+    `tests/test_gradient_bands.py` since single-shape recovery now retains
+    smooth shading at `work_size=200` while `work_size >= 250` remains
+    `5 shapes / 1 gradient`). Updated `docs/GEMINI-PENCIL-BENCHMARK.md`.
+
 ## Pushed checkpoint `c7f82ef` + rotated-line auto-discovery & `gemini_pencil` gradient diagnosis
 
 - **#1 Committed & pushed public-safe checkpoint `c7f82ef` (`a4c3fcc..c7f82ef` on `origin/main`):**
@@ -4748,3 +4800,16 @@ Spike done-definition: MET (amended by owner decision)
 - Full suite had 1,074 passed, 8 skipped, 7 expected failures and one sandbox
   socket permission failure. All four VLM tests passed separately with local
   socket permission. Ruff and JavaScript syntax checks passed.
+
+## Split-style gate experiment
+
+- Tested separate-face minus best shared-face IoU on 48 paired synthetic
+  wordmarks. The threshold was calibrated on development sources only.
+- On 24 held-out examples it detected 5/12 mixed treatments and falsely
+  accepted 2/12 uniform treatments. Balanced accuracy was 0.625 and AUC 0.813.
+  No italic changes were detected. The gate is unsuitable for automatic splits.
+- [Method](docs/WORDMARK-STYLE-GATE.md) and [scores](out/style-gate-v1/gate-results.json)
+  record the limitations. The editor remains unchanged.
+- Full suite had 1,076 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately with local
+  socket permission. Focused tests, Ruff and JavaScript syntax checks passed.

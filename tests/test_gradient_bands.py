@@ -186,9 +186,12 @@ def test_gradient_detection_is_scale_consistent_above_the_measured_work_size_flo
 
     path = Path(__file__).resolve().parents[1] / 'samples/challenges/gradient_badge.png'
 
-    lost = pipeline.run(path, replace(Config(), work_size=200))
-    assert lost.stats['gradients'] == 0, (
-        f'expected the low-work_size floor to lose the gradient, got {lost.stats["gradients"]}')
+    # Below the multi-band join floor (work_size=200), single-shape interior ramp
+    # recovery now retains smooth shading inside the coarse singleton bands instead
+    # of flattening the badge to 0 gradients, while keeping work_size>=250 identical.
+    low = pipeline.run(path, replace(Config(), work_size=200))
+    assert low.stats['gradients'] >= 1, (
+        f'expected single-shape gradient recovery at work_size=200, got {low.stats["gradients"]}')
 
     # Recovered and scale-consistent from the floor up.
     for ws in (250, 300, 400, 768, 1536):
@@ -221,3 +224,21 @@ def test_authored_logo_gradient_recovery_is_consistent_at_1x_2x_source_scale():
         r = pipeline.run(p, Config())
         assert r.stats['gradients'] == 1, f'{k}x: expected one gradient, got {r.stats["gradients"]}'
         assert r.stats['shapes'] == 5, f'{k}x: expected 5 shapes, got {r.stats["shapes"]}'
+
+
+def test_single_shape_gradient_recovery_skips_flat_noisy_shapes():
+    """Flat shapes with mild JPEG-like sensor noise never receive spurious gradients."""
+    from plate.masks import Mask
+    from plate.scene import Loaded, Shape
+    from plate.stages.gradient import _fit_single_shape_gradients
+
+    H, W = 120, 120
+    rng = np.random.default_rng(7)
+    base = np.full((H, W, 3), 240, dtype=np.uint8)
+    base[20:100, 20:100] = np.clip(np.array([40, 110, 200]) + rng.integers(-3, 4, (80, 80, 3)), 0, 255)
+    img = Loaded(rgb=base, alpha=np.full((H, W), 255, dtype=np.uint8), orig_size=(W, H), scale=1.0)
+    m = np.zeros((H, W), dtype=bool)
+    m[20:100, 20:100] = True
+    s = Shape(id=0, color=(40, 110, 200), vis=Mask.from_full(m), full=Mask.from_full(m))
+    _fit_single_shape_gradients([s], img, Config())
+    assert s.grad is None

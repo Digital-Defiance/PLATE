@@ -1,6 +1,9 @@
 """Bounding-box-cropped boolean masks: cheap to keep hundreds of in memory."""
 from __future__ import annotations
 
+import heapq
+
+import cv2
 import numpy as np
 from scipy import ndimage as ndi
 
@@ -64,7 +67,9 @@ class Mask:
         canvas[self.y0 - y0:self.y0 - y0 + h, self.x0 - x0:self.x0 - x0 + w] = self.a
         yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
         disk = (yy * yy + xx * xx) <= r * r + 1e-9
-        return Mask(ndi.binary_dilation(canvas, structure=disk), y0, x0)
+        grown = cv2.dilate(canvas.astype(np.uint8), disk.astype(np.uint8),
+                           borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        return Mask(grown.astype(bool), y0, x0)
 
 
 def _overlap(m: Mask, n: Mask):
@@ -94,6 +99,34 @@ def touches(m: Mask, n: Mask, shape: tuple[int, int], gap: int = 2) -> bool:
             or m.bbox[1] - gap >= n.bbox[3] or n.bbox[1] - gap >= m.bbox[3]):
         return False
     return inter_area(m.dilated(gap, shape), n) > 0
+
+
+def bbox_neighbours(masks: list[Mask], gap: int = 2) -> list[list[int]]:
+    """Return sorted candidate indices using the same bounding gate as touches.
+
+    This only rejects disjoint bounding boxes. Call touches on candidates to
+    test the actual pixels. Indices retain the input order.
+    """
+    neighbours: list[list[int]] = [[] for _ in masks]
+    boxes = [mask.bbox for mask in masks]
+    active: set[int] = set()
+    ends: list[tuple[int, int]] = []
+    for i in sorted(range(len(boxes)), key=lambda k: (boxes[k][1], k)):
+        y0, x0, y1, x1 = boxes[i]
+        while ends and ends[0][0] <= x0:
+            _, j = heapq.heappop(ends)
+            active.remove(j)
+        for j in active:
+            b = boxes[j]
+            if y0 - gap >= b[2] or b[0] - gap >= y1:
+                continue
+            neighbours[i].append(j)
+            neighbours[j].append(i)
+        active.add(i)
+        heapq.heappush(ends, (x1 + gap, i))
+    for indices in neighbours:
+        indices.sort()
+    return neighbours
 
 
 def crop_like(m: Mask, ref: Mask) -> np.ndarray:

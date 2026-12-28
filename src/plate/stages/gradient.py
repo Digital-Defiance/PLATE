@@ -20,7 +20,7 @@ from scipy import ndimage as ndi
 
 from ..config import Config
 from ..geometry import fit_linear_gradient, fit_radial_gradient, raster_prim
-from ..masks import Mask, touches
+from ..masks import Mask, bbox_neighbours, touches
 from ..scene import Loaded, Segmentation, Shape
 from . import segment as _segment
 
@@ -103,9 +103,12 @@ def _find_components(seg: Segmentation, img: Loaded, cfg: Config) -> list[dict]:
     # adjacency graph over thin bands only (touches within gap=2)
     thin_shapes = [s for s in shapes if s.id in thin]
     adj: dict[int, set[int]] = {s.id: set() for s in thin_shapes}
+    candidates = bbox_neighbours([s.vis for s in thin_shapes], gap=2)
     for i in range(len(thin_shapes)):
         a = thin_shapes[i]
-        for j in range(i + 1, len(thin_shapes)):
+        for j in candidates[i]:
+            if j <= i:
+                continue
             b = thin_shapes[j]
             if touches(a.vis, b.vis, (H, W), gap=2):
                 adj[a.id].add(b.id)
@@ -183,6 +186,16 @@ def _find_components(seg: Segmentation, img: Loaded, cfg: Config) -> list[dict]:
 
 def _axis_u_per_band(members: list[Shape], grad, img: Loaded, H: int, W: int) -> dict[int, float]:
     """Mean axis parameter (t for linear, rho for radial) of each band's pixels."""
+    def coordinates(mask):
+        # Work within the cropped mask. Expanding each band to the entire image
+        # makes this step proportional to canvas size times the number of bands.
+        y0, x0, y1, x1 = mask.bbox
+        top, left, bottom, right = max(0, y0), max(0, x0), min(H, y1), min(W, x1)
+        if bottom <= top or right <= left:
+            return np.array([], dtype=int), np.array([], dtype=int)
+        ys, xs = np.nonzero(mask.a[top-y0:bottom-y0, left-x0:right-x0])
+        return ys + top, xs + left
+
     out: dict[int, float] = {}
     if grad.kind == "linear":
         sx, sy = grad.start
@@ -190,8 +203,7 @@ def _axis_u_per_band(members: list[Shape], grad, img: Loaded, H: int, W: int) ->
         dx, dy = ex - sx, ey - sy
         den = dx * dx + dy * dy
         for b in members:
-            full = b.vis.to_full((H, W))
-            ys, xs = np.nonzero(full)
+            ys, xs = coordinates(b.vis)
             if den < 1e-9:
                 out[b.id] = 0.0
             else:
@@ -201,8 +213,7 @@ def _axis_u_per_band(members: list[Shape], grad, img: Loaded, H: int, W: int) ->
         cx, cy = grad.center
         r = grad.radius or 1.0
         for b in members:
-            full = b.vis.to_full((H, W))
-            ys, xs = np.nonzero(full)
+            ys, xs = coordinates(b.vis)
             rho = np.hypot(xs - cx, ys - cy) / r
             out[b.id] = float(np.mean(rho))
     return out
@@ -510,6 +521,45 @@ def detect_ramp_region(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentat
     return _reindex(shapes, seg)
 
 
+def _fit_single_shape_gradients(shapes: list[Shape], img: Loaded, cfg: Config) -> None:
+    """Attach a linear/radial gradient to any single non-background shape whose eroded
+    interior clearly carries a smooth colour ramp rather than a flat fill.
+
+    Complements the multi-band path: shaded regions that quantize into fewer than
+    ``grad_min_bands`` shapes are otherwise left flat even when a simple ramp cuts
+    interior colour error by >45% over the flat mean.
+    """
+    H, W = img.alpha.shape
+    min_px = max(250, round(cfg.grad_min_frac * H * W))
+    max_px = round(0.4 * H * W)
+    for s in shapes:
+        if s.grad is not None or s.vis.empty():
+            continue
+        if s.vis.area < min_px or s.vis.area >= max_px:
+            continue
+        interior = ndi.binary_erosion(np.pad(s.vis.a, 1), iterations=2)[1:-1, 1:-1]
+        ys, xs = np.nonzero(interior)
+        if len(ys) < 120:
+            continue
+        P = np.c_[xs + s.vis.x0, ys + s.vis.y0].astype(float)
+        C = img.rgb[ys + s.vis.y0, xs + s.vis.x0].astype(float)
+        if len(P) > GRAD_FIT_SAMPLES:
+            idx = np.random.default_rng(0).choice(len(P), GRAD_FIT_SAMPLES, replace=False)
+            P, C = P[idx], C[idx]
+        flat_rmse = float(np.sqrt(np.mean((C - C.mean(axis=0)) ** 2)) / 255.0)
+        if flat_rmse < 0.025:
+            continue
+        gl, rl = fit_linear_gradient(P, C)
+        gr, rr = fit_radial_gradient(P, C)
+        grad, resid = (gl, rl) if rl <= rr else (gr, rr)
+        if len(grad.stops) < 2:
+            continue
+        stops_rgb = np.array([st.rgb for st in grad.stops], float)
+        span = float(np.linalg.norm(stops_rgb[-1] - stops_rgb[0]))
+        if span >= 20.0 and resid <= min(cfg.grad_max_residual, 0.55 * flat_rmse):
+            s.grad = grad
+
+
 def detect(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:
     """Merge groups of thin flat bands that form one smooth ramp into a single Shape
     carrying a GradientFill. Returns a NEW Segmentation with a re-indexed shapes list
@@ -532,4 +582,5 @@ def detect(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:
         if s.id not in claimed:
             survivors.append(s)
 
+    _fit_single_shape_gradients(survivors, img, cfg)
     return _reindex(survivors, seg)
