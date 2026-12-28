@@ -560,6 +560,118 @@ def _fit_single_shape_gradients(shapes: list[Shape], img: Loaded, cfg: Config) -
             s.grad = grad
 
 
+def _consolidate_nondark_bands(shapes: list[Shape], img: Loaded, cfg: Config) -> list[Shape]:
+    """Greedily merge adjacent non-dark thin shading bands (luma >= 45, Lab dE <= 28)
+    when their combined pixels fit a single smooth linear or radial gradient cleanly.
+
+    Dark outlines (e.g. navy/black strokes with luma < 45) are strictly excluded so
+    band consolidation never eats into object outlines.
+    """
+    H, W = img.alpha.shape
+    max_area = round(0.08 * H * W)
+    by_id: dict[int, Shape] = {}
+    labs: dict[int, np.ndarray] = {}
+    eligible_ids: list[int] = []
+    for s in shapes:
+        if s.grad is not None or s.is_background or s.vis.empty() or s.vis.area > max_area:
+            continue
+        luma = 0.299 * s.color[0] + 0.587 * s.color[1] + 0.114 * s.color[2]
+        if luma < 45.0:
+            continue
+        # Protect solid flat objects (e.g. orbit rings/ellipses) whose interior has no ramp variation.
+        if s.vis.area >= 120:
+            interior = ndi.binary_erosion(np.pad(s.vis.a, 1), iterations=1)[1:-1, 1:-1]
+            iy, ix = np.nonzero(interior)
+            if len(iy) >= 40:
+                ci = img.rgb[iy + s.vis.y0, ix + s.vis.x0].astype(float)
+                ind_rmse = float(np.sqrt(np.mean((ci - ci.mean(axis=0)) ** 2)) / 255.0)
+                if ind_rmse < 0.010:
+                    continue
+        by_id[s.id] = s
+        labs[s.id] = _lab_of(np.array(s.color, dtype=np.uint8))
+        eligible_ids.append(s.id)
+
+    if len(eligible_ids) < 2:
+        return shapes
+
+    elig_shapes = [by_id[sid] for sid in eligible_ids]
+    nb = bbox_neighbours([s.vis for s in elig_shapes], gap=2)
+    pairs: list[tuple[float, int, int]] = []
+    for i, a in enumerate(elig_shapes):
+        for j in nb[i]:
+            if j <= i:
+                continue
+            b = elig_shapes[j]
+            de = float(np.linalg.norm(labs[a.id] - labs[b.id]))
+            if de <= 28.0 and touches(a.vis, b.vis, (H, W), gap=2):
+                pairs.append((de, a.id, b.id))
+    pairs.sort()
+
+    parent = {sid: sid for sid in eligible_ids}
+    members: dict[int, list[Shape]] = {sid: [by_id[sid]] for sid in eligible_ids}
+    group_grad: dict[int, object | None] = {sid: by_id[sid].grad for sid in eligible_ids}
+    group_color: dict[int, tuple[int, int, int]] = {sid: by_id[sid].color for sid in eligible_ids}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    merged_any = False
+    for _de, a_id, b_id in pairs:
+        ra, rb = find(a_id), find(b_id)
+        if ra == rb:
+            continue
+        combined = members[ra] + members[rb]
+        total_area = sum(s.vis.area for s in combined)
+        if total_area > max_area:
+            continue
+        acc = np.zeros((H, W), bool)
+        for s in combined:
+            acc |= s.vis.to_full((H, W))
+        ys, xs = np.nonzero(acc)
+        if len(ys) < 120:
+            continue
+        P = np.c_[xs, ys].astype(float)
+        C = img.rgb[ys, xs].astype(float)
+        if len(P) > GRAD_FIT_SAMPLES:
+            idx = np.random.default_rng(0).choice(len(P), GRAD_FIT_SAMPLES, replace=False)
+            P, C = P[idx], C[idx]
+        flat_rmse = float(np.sqrt(np.mean((C - C.mean(axis=0)) ** 2)) / 255.0)
+        gl, rl = fit_linear_gradient(P, C)
+        gr, rr = fit_radial_gradient(P, C)
+        grad, resid = (gl, rl) if rl <= rr else (gr, rr)
+        if len(grad.stops) < 2:
+            continue
+        stops_rgb = np.array([st.rgb for st in grad.stops], float)
+        span = float(np.linalg.norm(stops_rgb[-1] - stops_rgb[0]))
+        if grad.kind == "linear" and resid <= cfg.grad_max_residual and span >= 15.0 and resid <= 0.65 * flat_rmse and _de <= 24.0:
+            parent[rb] = ra
+            members[ra] = combined
+            group_grad[ra] = grad
+            group_color[ra] = _stopcurve_color(grad, 0.5)
+            del members[rb]
+            merged_any = True
+
+    if not merged_any:
+        return shapes
+
+    out = [s for s in shapes if s.id not in by_id]
+    for root_id, grp in members.items():
+        if len(grp) == 1:
+            out.append(grp[0])
+            continue
+        acc = np.zeros((H, W), bool)
+        for s in grp:
+            acc |= s.vis.to_full((H, W))
+        merged_vis = Mask.from_full(acc)
+        out.append(Shape(
+            id=0, color=group_color[root_id], vis=merged_vis, full=merged_vis, grad=group_grad[root_id],
+        ))
+    return out
+
+
 def detect(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:
     """Merge groups of thin flat bands that form one smooth ramp into a single Shape
     carrying a GradientFill. Returns a NEW Segmentation with a re-indexed shapes list
@@ -582,5 +694,6 @@ def detect(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:
         if s.id not in claimed:
             survivors.append(s)
 
+    survivors = _consolidate_nondark_bands(survivors, img, cfg)
     _fit_single_shape_gradients(survivors, img, cfg)
     return _reindex(survivors, seg)

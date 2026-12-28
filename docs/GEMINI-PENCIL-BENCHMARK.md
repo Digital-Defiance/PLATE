@@ -47,6 +47,24 @@ but does not recover gradients. The redraw improves edge regularity and supplies
 editable gradients, while its lower overall SSIM reveals geometry/shading
 differences. It is **not an automatic PLATE improvement** or a fidelity winner.
 
+## Re-measured with navy-safe linear band consolidation (2026-12-27)
+
+Added `_consolidate_nondark_bands()` in `src/plate/stages/gradient.py`:
+greedily merges adjacent non-dark (`luma >= 45`), non-flat (`ind_rmse >= 0.010`),
+unclaimed shading bands (`Lab dE <= 24.0`) whose union fits a smooth **linear**
+gradient (`resid <= min(grad_max_residual, 0.65 * flat_rmse)`, `span >= 15 RGB`).
+Strictly excludes dark outlines (`navy`) and preserves radial gradient cores
+(`logo_orbit_wordmark`).
+
+| Output | Objects | Gradients | SSIM | Gradient profile RMSE |
+|---|---:|---:|---:|---:|
+| **PLATE default** | **85 → 77** | **1 → 8** | **.9628 → .9641** | 8.410 |
+| **PLATE max** | **85 → 77** | **1 → 8** | **.9634 → .9646** | 8.433 |
+| **PLATE smooth** | **69 → 64** | **0 → 12** | **.9650 → .9663** | 7.920 |
+| **PLATE source-sampled palette** | **99 → 91** | **0 → 10** | **.9642 → .9657** | **8.642 → 8.312** |
+| Plain VTracer control | 303 | 0 | .9694 | 12.097 |
+| Independent clean redraw | 51 | 14 | .9568 | 5.316 |
+
 ## Re-measured with single-shape smooth gradient recovery (2026-12-27)
 
 Added `_fit_single_shape_gradients()` in `src/plate/stages/gradient.py`: any

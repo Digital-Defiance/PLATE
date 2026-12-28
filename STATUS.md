@@ -1,5 +1,36 @@
 # STATUS (update this at the end of every work session)
 
+## Pushed `5c3edfc` + `ROADMAP.md` § Geometry (`snap_star` & navy-safe linear band consolidation)
+
+- **Committed & pushed `5c3edfc` (`edaaeb9..5c3edfc` on `origin/main`):**
+  - Single-shape smooth gradient recovery (`src/plate/stages/gradient.py`),
+    `bbox_neighbours` (`src/plate/masks.py`), flat-shape JPEG-noise guard test
+    (`tests/test_gradient_bands.py`), and `plate bakeoff` `0.857` scorecard.
+- **Regular symmetric star snapping (`src/plate/stages/primitives.py`):**
+  - Added `snap_star()` detecting 4/5/6-point regular stars via harmonic radial
+    projection and snapping directly to exact symmetric `2n`-vertex `<polygon>`s
+    when `iou >= 0.92` and `dev <= max(0.7, tol * 0.55)`. (Zero false positives
+    on `lantern_voting` or existing core scenes.)
+- **Navy-safe linear gradient band consolidation (`src/plate/stages/gradient.py`):**
+  - Added `_consolidate_nondark_bands()`: greedily merges adjacent non-dark
+    (`luma >= 45`), non-flat (`ind_rmse >= 0.010`), unclaimed shading bands
+    (`Lab dE <= 24.0`) whose union fits a smooth `linear` gradient
+    (`resid <= min(grad_max_residual, 0.65 * flat_rmse)`, `span >= 15 RGB`).
+    Strictly excludes dark navy outlines and preserves multi-band radial cores
+    (`logo_orbit_wordmark`).
+  - **`scripts/bench_gemini_pencil.py`:**
+    - `plate-default`: shapes `85 →` **`77`**, gradients `1 →` **`8`**, SSIM `.9628 →` **`.9641`** (`profile_RMSE=8.410`)
+    - `plate-max`: shapes `85 →` **`77`**, gradients `1 →` **`8`**, SSIM `.9634 →` **`.9646`** (`profile_RMSE=8.433`)
+    - `plate-smooth`: shapes `69 →` **`64`**, gradients `0 →` **`12`**, SSIM `.9650 →` **`.9663`** (`profile_RMSE=7.920`)
+    - `plate-palette`: shapes `99 →` **`91`**, gradients `0 →` **`10`**, SSIM `.9642 →` **`.9657`**, `profile_RMSE 8.642 →` **`8.312`**
+  - **Verified:** **142/142** passed (`58.20s`: `test_star_and_band_consolidation`,
+    `test_gradient_bands`, `test_gradient`, `test_bakeoff`, `test_robustness`,
+    `test_pipeline`) + **94/94** passed (`91.58s`: `test_gemini_pencil_benchmark`,
+    `test_lantern_voting_benchmark`, `test_research_force_logo`,
+    `test_web_equivalence_property`, `test_web_noise_property`,
+    `test_web_privacy_property`) = **236/236 green**, and `plate bench samples`
+    unchanged across all 8 scenes. Updated `docs/GEMINI-PENCIL-BENCHMARK.md`.
+
 ## Full `plate bakeoff` scorecard (`0.857` vs VTracer `0.500`), core sweep & gradient recovery
 
 - **`plate bakeoff` (24-scene synthetic corpus, `/tmp/bo/out/report.html`):**
@@ -4813,3 +4844,17 @@ Spike done-definition: MET (amended by owner decision)
 - Full suite had 1,076 passed, 8 skipped, 7 expected failures and one sandbox
   socket permission failure. All four VLM tests passed separately with local
   socket permission. Focused tests, Ruff and JavaScript syntax checks passed.
+
+## Intrinsic glyph-style evidence
+
+- Added stroke, contrast, slant and density descriptors and a regularized
+  development-only classifier. On the previously examined synthetic holdout,
+  features plus gain detected 10/12 changes with 3/12 false positives, versus
+  5/12 and 2/12 for gain alone. This is exploratory evidence.
+- The intrinsic-only model also flagged Mercedes Benz in the real pilot.
+  [Method](docs/GLYPH-STYLE-EVIDENCE.md) and
+  [results](out/style-gate-v1/intrinsic-results.json) include limitations and
+  coefficients. The editor remains unchanged.
+- Full suite had 1,080 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately with local
+  socket permission. Focused tests and Ruff passed.

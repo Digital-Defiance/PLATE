@@ -74,6 +74,50 @@ def _edge_dist(c: np.ndarray, pts: np.ndarray) -> float:
     return float(np.percentile(d, 98))
 
 
+def snap_star(contour: np.ndarray, mask_pad: np.ndarray, tol: float) -> Prim | None:
+    """Fit a regular symmetric 4/5/6-point star when radial oscillation is strong
+    and the resulting exact 2n-vertex polygon validates tightly against pixels."""
+    if len(contour) < 20:
+        return None
+    cx, cy = contour.mean(axis=0)
+    dx, dy = contour[:, 0] - cx, contour[:, 1] - cy
+    r = np.hypot(dx, dy)
+    r_mean = float(r.mean())
+    if r_mean < 4.0:
+        return None
+    ang = np.arctan2(dy, dx)
+    r_cent = r - r_mean
+    best: tuple[float, Prim] | None = None
+    for n in (5, 4, 6):
+        c_sum = float(np.sum(r_cent * np.cos(n * ang)))
+        s_sum = float(np.sum(r_cent * np.sin(n * ang)))
+        if np.hypot(c_sum, s_sum) / (len(r) * r_mean) < 0.08:
+            continue
+        phi = float(np.arctan2(s_sum, c_sum) / n)
+        rel = np.cos(n * (ang - phi))
+        outer = r[rel > 0.72]
+        inner = r[rel < -0.72]
+        if len(outer) < 3 or len(inner) < 3:
+            continue
+        ro, ri = float(np.median(outer)), float(np.median(inner))
+        if ri >= 0.75 * ro or ri <= 0.15 * ro:
+            continue
+        thetas = phi + np.arange(2 * n) * (np.pi / n)
+        radii = np.where(np.arange(2 * n) % 2 == 0, ro, ri)
+        pts = np.c_[cx + radii * np.cos(thetas), cy + radii * np.sin(thetas)]
+        pr = Prim("polygon", pts=pts)
+        cand = raster_prim(pr, mask_pad.shape)
+        union = int((mask_pad | cand).sum())
+        if union == 0:
+            continue
+        iou = int((mask_pad & cand).sum()) / union
+        dev = mean_deviation(mask_pad, cand)
+        if iou >= 0.92 and dev <= max(0.7, tol * 0.55):
+            if best is None or dev < best[0]:
+                best = (dev, pr)
+    return best[1] if best is not None else None
+
+
 def snap(mask: Mask, cfg: Config, scale: float = 1.0) -> Prim | None:
     if mask.empty():
         return None
@@ -154,6 +198,9 @@ def snap(mask: Mask, cfg: Config, scale: float = 1.0) -> Prim | None:
                 rr = Prim("rrect", pr.cx, pr.cy, pr.rx, pr.ry, pr.angle, rad)
                 if ok(rr):
                     return finish(rr)
+    star = snap_star(c, a, tol)
+    if star is not None:
+        return finish(star)
     cf = c.astype(np.float32).reshape(-1, 1, 2)
     best = None
     for eps in np.geomspace(max(0.8, tol * 0.5), max(2.0, tol * 4.0), 10):
