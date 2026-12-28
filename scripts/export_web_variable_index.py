@@ -46,12 +46,15 @@ def export_web_index(
 ) -> dict:
     features = json.loads((src_dir / "features.json").read_text())
     fonts_raw = json.loads((src_dir / "fonts.json").read_text())
+    instances_path = src_dir / "instances.json"
+    instances_raw = json.loads(instances_path.read_text()) if instances_path.exists() else None
     with np.load(src_dir / "vectors.npz") as npz:
         vectors = npz["vectors"].astype(np.float32)
         scale = npz["scale"].astype(np.float32)
 
-    if vectors.shape != (len(fonts_raw), len(features)):
-        raise ValueError(f"Shape mismatch: vectors {vectors.shape} vs {len(fonts_raw)}x{len(features)}")
+    expected_rows = len(instances_raw) if instances_raw is not None else len(fonts_raw)
+    if vectors.shape != (expected_rows, len(features)):
+        raise ValueError(f"Shape mismatch: vectors {vectors.shape} vs {expected_rows}x{len(features)}")
 
     categories = _load_categories(catalog_path)
     predicted = _load_predicted_categories(classifications_path)
@@ -75,6 +78,24 @@ def export_web_index(
         })
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    if instances_raw is not None:
+        # Place each font's primary (default) instance at row 0..count-1 so
+        # row i == font i's default vector, followed by non-default axis presets.
+        first_row_for_font: Dict[int, int] = {}
+        for r, inst in enumerate(instances_raw):
+            f_idx = int(inst["font_index"])
+            if f_idx not in first_row_for_font:
+                first_row_for_font[f_idx] = r
+        missing = [f_idx for f_idx in range(len(fonts_clean)) if f_idx not in first_row_for_font]
+        if missing:
+            raise ValueError(f"Missing primary instance for font indices: {missing[:10]}")
+        primary_rows = [first_row_for_font[f_idx] for f_idx in range(len(fonts_clean))]
+        primary_set = set(primary_rows)
+        extra_rows = [r for r in range(len(instances_raw)) if r not in primary_set]
+        order = primary_rows + extra_rows
+        vectors = vectors[order]
+        instances_raw = [instances_raw[r] for r in order]
+
     bin_path = out_dir / "variable-vectors.f16.bin"
     vectors.astype(np.float16).tofile(bin_path)
 
@@ -82,6 +103,7 @@ def export_web_index(
         "schema": "plate-typographic-variable-v1",
         "source": "Google Fonts OFL only (no Adobe data, no font binaries)",
         "count": len(fonts_clean),
+        "vector_count": int(vectors.shape[0]),
         "dim": len(features),
         "layout_dims": 66,
         "features": features,
@@ -90,11 +112,20 @@ def export_web_index(
         "dtype": "float16",
         "fonts": fonts_clean,
     }
+    if instances_raw is not None:
+        meta["instances"] = [
+            {
+                "f": int(inst["font_index"]),
+                "a": {str(k): round(float(v), 1) for k, v in inst.get("preset", {}).items()},
+            }
+            for inst in instances_raw
+        ]
     meta_path = out_dir / "variable-index.json"
     meta_path.write_text(json.dumps(meta, separators=(",", ":")), encoding="utf-8")
 
     return {
         "count": len(fonts_clean),
+        "instances": int(vectors.shape[0]),
         "dim": len(features),
         "categories_backfilled_ofl": backfilled,
         "json_bytes": meta_path.stat().st_size,

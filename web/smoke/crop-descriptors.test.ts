@@ -30,13 +30,26 @@ function drawBars(
   return luma;
 }
 
-test("extractGlyphSpans splits separated glyph columns", () => {
+test("extractGlyphSpans splits separated glyph columns and kerning valleys", () => {
   const mask = new Uint8Array(20 * 10);
   for (let y = 2; y < 8; y++) {
     for (let x = 2; x < 5; x++) mask[y * 20 + x] = 1;
     for (let x = 9; x < 13; x++) mask[y * 20 + x] = 1;
   }
   assert.deepEqual(extractGlyphSpans(mask, 20, 10), [[2, 5], [9, 13]]);
+
+  // Touching kerning pair ("LA" foot bridge at x=7..8, height=1 vs stems height=10)
+  const touch = new Uint8Array(20 * 14);
+  for (let y = 2; y < 12; y++) {
+    for (let x = 2; x < 7; x++) touch[y * 20 + x] = 1;
+    for (let x = 9; x < 14; x++) touch[y * 20 + x] = 1;
+  }
+  touch[11 * 20 + 7] = 1;
+  touch[11 * 20 + 8] = 1;
+  assert.equal(extractGlyphSpans(touch, 20, 14).length, 1);
+  const split = extractGlyphSpans(touch, 20, 14, 2);
+  assert.equal(split.length, 2);
+  assert.ok(split[0]![1] >= 7 && split[0]![1] <= 9);
 });
 
 test("describeLineCrop distinguishes serif flare vs sans stem", () => {

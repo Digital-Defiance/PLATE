@@ -4,6 +4,9 @@ import path from "node:path";
 import test from "node:test";
 import {
   decodeFloat16,
+  decodeQueryVector,
+  encodeFloat16,
+  encodeQueryVector,
   formatVariationSettings,
   parseVariableSpace,
   rankVariableFonts,
@@ -74,6 +77,20 @@ test("real exported 584-font bundle loads and matches self with zero distance", 
   const hits = rankVariableFonts(query, idx, { top: 3 });
   assert.equal(hits[0].family, "kreon");
   assert.ok(hits[0].distance < 1e-6);
+
+  // When multi-instance presets are exported, non-default rows retrieve the exact family + presetAxes!
+  if (idx.meta.instances && idx.meta.instances.length > idx.meta.count) {
+    const nonDefaultRow = idx.meta.instances.findIndex(
+      (inst, r) => r >= idx.meta.count && typeof inst.a.wght === "number" && inst.a.wght >= 700,
+    );
+    assert.ok(nonDefaultRow >= idx.meta.count);
+    const targetInst = idx.meta.instances[nonDefaultRow]!;
+    const boldQuery = idx.vectors.slice(nonDefaultRow * idx.meta.dim, (nonDefaultRow + 1) * idx.meta.dim);
+    const boldHits = rankVariableFonts(boldQuery, idx, { top: 5, dedupLatin: false });
+    assert.equal(boldHits[0].index, targetInst.f);
+    assert.ok((boldHits[0].presetAxes?.wght ?? 0) >= 700, `expected bold preset, got ${JSON.stringify(boldHits[0].presetAxes)}`);
+    assert.equal(new Set(boldHits.map((h) => h.index)).size, boldHits.length);
+  }
 });
 
 test("formatVariationSettings produces valid CSS declaration", () => {
@@ -81,4 +98,30 @@ test("formatVariationSettings produces valid CSS declaration", () => {
     formatVariationSettings({ wght: 693.73, wdth: 55.37 }),
     'font-variation-settings: "wght" 693.7, "wdth" 55.4;',
   );
+});
+
+test("encodeFloat16 and encodeQueryVector/decodeQueryVector round-trip NaNs and finite values URL-safely", () => {
+  assert.equal(decodeFloat16(encodeFloat16(0)), 0);
+  assert.ok(Number.isNaN(decodeFloat16(encodeFloat16(NaN))));
+  assert.equal(decodeFloat16(encodeFloat16(Infinity)), Infinity);
+  assert.equal(decodeFloat16(encodeFloat16(-Infinity)), -Infinity);
+  assert.ok(Math.abs(decodeFloat16(encodeFloat16(1.375)) - 1.375) < 1e-3);
+
+  const vec = new Float32Array(126);
+  for (let i = 0; i < 126; i++) {
+    vec[i] = i % 5 === 0 ? NaN : (i - 60) * 0.025;
+  }
+  const encoded = encodeQueryVector(vec);
+  assert.match(encoded, /^[A-Za-z0-9_-]+$/);
+  assert.equal(encoded.length, 336);
+
+  const decoded = decodeQueryVector(encoded, 126);
+  assert.ok(decoded !== null);
+  assert.equal(decoded.length, 126);
+  for (let i = 0; i < 126; i++) {
+    if (i % 5 === 0) assert.ok(Number.isNaN(decoded[i]!));
+    else assert.ok(Math.abs(decoded[i]! - vec[i]!) < 2e-3, `dim ${i}: ${decoded[i]} vs ${vec[i]}`);
+  }
+  assert.equal(decodeQueryVector("bad!chars", 126), null);
+  assert.equal(decodeQueryVector("AAAA", 126), null);
 });

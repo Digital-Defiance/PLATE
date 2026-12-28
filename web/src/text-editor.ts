@@ -7,11 +7,12 @@ import { assessTextFit, shiftCharacter } from "./letter-quality.js";
 import { coverageForText } from "./google-coverage.js";
 import type { GoogleCoverageIndex } from "./google-coverage.js";
 import { localFontFallbacks, referenceWeights, withCurrentFace } from "./font-fallback.js";
-import { arcFromFields, arcPath, arcStartOffset, arcToFields, cropLine, detectArc, detectStraight, findLineCandidates, fitFonts, fitOnArc, fontFamily, lineLetterImage, lineOcrCanvas, onArcBand, onLineBand, regionTarget, renderArcDiffCanvas, renderDiffCanvas, unrollArc, unrollArcImage } from "./text-fit.js";
+import { arcFromFields, arcPath, arcStartOffset, arcToFields, cropLine, detectArc, detectStraight, findLineCandidates, fitFonts, fitOnArc, fitRotatedLine, fontFamily, lineLetterImage, lineOcrCanvas, onArcBand, onLineBand, regionTarget, renderArcDiffCanvas, renderDiffCanvas, rotatedLineOcrCanvas, rotatedTransform, unrollArc, unrollArcImage } from "./text-fit.js";
 import type { Arc, ArcDetection, FontChoice, Region, TextFit, LineDetection, LineCandidate } from "./text-fit.js";
 import { canvasToLuma, describeLineCrop, loadBundledVariableIndex } from "./crop-descriptors.js";
-import { rankVariableFonts } from "./variable-space.js";
+import { encodeQueryVector, rankVariableFonts } from "./variable-space.js";
 import type { VariableFontEntry } from "./variable-space.js";
+import { loadBundledStaticOflIndex, rankStaticOflFonts } from "./static-ofl-space.js";
 import { autoFitAxes, defaultAxisValues, formatAxisValues, parseVariationValues, pickEditableAxes } from "./inline-axes.js";
 import { buildFontHintText, buildFontLinkTag, upsertFontHintComment } from "./font-hints.js";
 
@@ -46,7 +47,7 @@ function appendLinks(label: HTMLElement, links: { name: string; url: string }[])
 const RUN_FIELDS = ["words", "family", "weight", "font-style", "size", "tracking", "x", "baseline", "curve", "arc", "colour", "spacing"] as const;
 interface Run {
   region: Region;
-  fields: Record<(typeof RUN_FIELDS)[number], string> & { variations?: string; wordSpacing?: number };
+  fields: Record<(typeof RUN_FIELDS)[number], string> & { variations?: string; wordSpacing?: number; angle?: number };
   embedded: boolean;
 }
 interface TextRevision {
@@ -140,6 +141,8 @@ function textGroup(doc: Document, id: string, fields: Run["fields"] & { variatio
   } else {
     text.setAttribute("x", String(x));
     text.setAttribute("y", String(baseline));
+    const xf = rotatedTransform(fields.angle, x, baseline);
+    if (xf) text.setAttribute("transform", xf);
   }
   const spacing = fields.spacing.trim();
   if (spacing && /^-?\d+(?:\.\d+)?(?:[ ,]+-?\d+(?:\.\d+)?)*$/.test(spacing)) {
@@ -621,12 +624,23 @@ export class TextEditor {
         line.suggestion = hits.find(hit => families.has(hit.family_name))?.family_name ?? "";
         this.showProposals();
         await new Promise(resolve => setTimeout(resolve, 0));
-        const faces = await this.loadChoices(hits, 4, line.words);
+        let faces = await this.loadChoices(hits, 4, line.words);
         if (ticket !== this.scanning) return;
+        let presetByFamily = new Map<string, Record<string, number>>();
+        const topIsUsable = hits.length > 0 && families.has(hits[0]!.family_name);
+        if (!topIsUsable || faces.length < 3) {
+          const canvas = this.fontCanvas(img, line.region);
+          if (canvas) {
+            const geo = await this.geometryOflChoices(canvas, line.words, "normal", 2, 2, () => ticket === this.scanning);
+            if (ticket !== this.scanning) return;
+            faces = this.mergeFontChoices(faces, geo.choices);
+            presetByFamily = geo.presetByFamily;
+          }
+        }
         const fallback = this.availableFonts().slice(0, 6).flatMap(family =>
           ["400", "700"].map(weight => ({ family, weight })));
-        this.fitProposal(img, line, faces.length ? faces : fallback);
-        if (!line.suggestion && line.proposal) line.suggestion = line.proposal.fields.family;
+        this.fitProposal(img, line, faces.length ? faces : fallback, presetByFamily);
+        if (line.proposal) line.suggestion = line.proposal.fields.family;
         this.showProposals();
         this.showReview();
       }).catch(() => { if (ticket === this.scanning) this.showReview(); }).then(() => {
@@ -699,7 +713,12 @@ export class TextEditor {
     return ids;
   }
 
-  private fitProposal(image: HTMLImageElement, line: FoundLine, choices: FontChoice[]) {
+  private fitProposal(
+    image: HTMLImageElement,
+    line: FoundLine,
+    choices: FontChoice[],
+    presetByFamily?: Map<string, Record<string, number>>,
+  ) {
     if (!choices.length || !line.words) return;
     const detection = detectArc(image, line.region);
     const straight = detection ? null : detectStraight(image, line.region);
@@ -708,6 +727,10 @@ export class TextEditor {
       const ranked = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, choices, true);
       fits = fitOnArc(image.ownerDocument, line.region, detection.target, detection.arc, detection, line.words, (ranked.length ? ranked : choices).slice(0, 4));
       colour = detection.colour;
+    } else if (straight && Math.abs(straight.angle) >= 1.5) {
+      const result = fitRotatedLine(image, line.region, line.words, choices, straight);
+      fits = result.fits;
+      colour = straight.colour || result.colour;
     } else {
       const result = fitFonts(image, line.region, line.words, choices, straight?.target, straight?.colour);
       fits = result.fits;
@@ -731,15 +754,20 @@ export class TextEditor {
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).slice(0, 4).map(fit => ({
-      fields: {
-        words: line.words, family: fit.family, weight: fit.weight, "font-style": fit.style ?? "normal",
-        size: n(fit.size), tracking: n(fit.tracking), x: n(fit.x), baseline: n(fit.baseline),
-        curve: n(fit.curve ?? 0), arc: fit.arc ?? "", colour, spacing: fit.offsets.map(n).join(", "),
-      },
-      score: fit.score,
-      unrefinedScore: fit.unrefinedScore ?? fit.score,
-    }));
+    }).slice(0, 4).map(fit => {
+      const variations = presetByFamily ? this.variationsForChoice(fit, presetByFamily) : "";
+      return {
+        fields: {
+          words: line.words, family: fit.family, weight: fit.weight, "font-style": fit.style ?? "normal",
+          size: n(fit.size), tracking: n(fit.tracking), x: n(fit.x), baseline: n(fit.baseline),
+          curve: n(fit.curve ?? 0), arc: fit.arc ?? "", colour, spacing: fit.offsets.map(n).join(", "),
+          ...(variations ? { variations } : {}),
+          ...(typeof fit.angle === "number" && Math.abs(fit.angle) >= 0.05 ? { angle: Math.round(fit.angle * 100) / 100 } : {}),
+        },
+        score: fit.score,
+        unrefinedScore: fit.unrefinedScore ?? fit.score,
+      };
+    });
     const first = alternatives[0]!;
     const quality = assessTextFit(best.score, line.confidence, outlines.size, line.words);
     line.proposal = { fields: { ...first.fields }, score: best.score, outlines, included: quality.eligible,
@@ -1114,14 +1142,19 @@ export class TextEditor {
       this.setCurve(0, "");
       if (this.straight) {
         const line = this.straight;
+        this.set("angle", Math.round(line.angle * 10) / 10);
         this.set("size", line.height * 1.35);
         this.set("x", line.box.x);
         this.set("baseline", line.a + line.b * (line.box.x + line.box.width / 2));
         this.set("colour", line.colour);
+      } else {
+        this.set("angle", 0);
       }
     }
     this.selected = this.selectionFor(r, this.detection, this.straight);
-    this.status((this.detection ? "Curved line detected. " : "") +
+    const tiltNote = !this.detection && this.straight && Math.abs(this.straight.angle) >= 1.5
+      ? `Tilted line detected (${Math.round(this.straight.angle * 10) / 10}°). ` : "";
+    this.status((this.detection ? "Curved line detected. " : tiltNote) +
       "Read the text or type it in. Click outlines in the SVG preview to adjust the replacement selection.");
     this.paint();
     this.mark();
@@ -1187,6 +1220,8 @@ export class TextEditor {
         // Straighten the arc into a flat strip of letters; OCR reads straight lines only.
         const detection = this.detection ?? this.manualDetection(image, this.region, arc);
         region = unrollArc(image.ownerDocument, this.region, detection);
+      } else if (this.straight && Math.abs(this.straight.angle) >= 1.5) {
+        region = rotatedLineOcrCanvas(image, this.region, this.straight, alternate ? "gray" : "binary");
       } else {
         // Only the letters of the line: art caught in a loose box would be read as text.
         region = alternate
@@ -1290,16 +1325,189 @@ export class TextEditor {
     if (ticket === this.fontSearch && family === this.family) this.fit(false, true);
   }
 
+  private mergeFontChoices(primary: FontChoice[], extra: FontChoice[]): FontChoice[] {
+    const seen = new Set<string>();
+    const out: FontChoice[] = [];
+    for (const c of [...primary, ...extra]) {
+      const key = `${c.family.toLowerCase()}|${c.weight}|${c.style ?? "normal"}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(c);
+    }
+    return out;
+  }
+
+  private variationsForChoice(
+    choice: FontChoice | undefined,
+    presetByFamily: Map<string, Record<string, number>>,
+  ): string {
+    if (!choice) return "";
+    const preset = presetByFamily.get(choice.family.toLowerCase());
+    const entry = this.variableFonts.get(choice.family.toLowerCase());
+    if (!preset || !entry) return "";
+    const editable = pickEditableAxes(entry.axes, 4);
+    const vals: Record<string, number> = {};
+    for (const ax of editable) {
+      const raw = ax.tag === "wght" ? (Number(choice.weight) || preset.wght || ax.default) : (preset[ax.tag] ?? ax.default);
+      vals[ax.tag] = Math.max(ax.min, Math.min(ax.max, raw));
+    }
+    return formatAxisValues(vals);
+  }
+
+  private async geometryOflChoices(
+    canvas: HTMLCanvasElement,
+    words: string,
+    preferredStyle: "normal" | "italic",
+    varTop: number,
+    staticTop: number,
+    isLive: () => boolean = () => true,
+  ) {
+    const empty = {
+      choices: [] as FontChoice[],
+      presetByFamily: new Map<string, Record<string, number>>(),
+      vector: null as Float32Array | null,
+      measuredGlyphs: 0,
+      hasStatic: false,
+      hasIndexes: false,
+    };
+    const [index, staticIndex, coverage] = await Promise.all([
+      loadBundledVariableIndex(import.meta.url),
+      loadBundledStaticOflIndex(import.meta.url),
+      this.loadCoverage(words),
+    ]);
+    if (!isLive() || (!index && !staticIndex)) return empty;
+    const luma = canvasToLuma(canvas);
+    if (!luma) return { ...empty, hasIndexes: true };
+    const desc = describeLineCrop({ ...luma, words });
+    const coversWords = (catalogName: string) =>
+      coverageForText(coverage?.families[catalogName], words, coverage?.unicode_families?.[catalogName]) !== "missing";
+
+    const varMatches = index
+      ? rankVariableFonts(desc.vector, index, {
+          top: Math.max(varTop * 2, 8),
+          layoutWeight: 0.45,
+          dedupLatin: true,
+          flareGate: true,
+          preferSerifCategory: true,
+        })
+      : [];
+    const selectedVar: Array<{ m: (typeof varMatches)[number]; catalogName: string }> = [];
+    const varLower = new Set<string>();
+    for (const m of varMatches) {
+      if (selectedVar.length >= varTop) break;
+      const catalogName = [...this.googleFamilies].find(g => g.toLowerCase() === m.family.toLowerCase()) ?? m.family;
+      if (this.googleFamilies.has(catalogName) && !coversWords(catalogName)) continue;
+      selectedVar.push({ m, catalogName });
+      varLower.add(m.family.toLowerCase());
+      varLower.add(catalogName.toLowerCase());
+    }
+
+    const staticMatches = staticIndex
+      ? rankStaticOflFonts(desc.vector, staticIndex, {
+          top: Math.max(staticTop * 3, 12),
+          layoutWeight: 0.45,
+          flareGate: true,
+          preferSerifCategory: true,
+          preferredStyle,
+        })
+          .filter(s => {
+            if (varLower.has(s.family.toLowerCase()) || this.variableFamilies.has(s.family.toLowerCase())) return false;
+            const catalogName = [...this.googleFamilies].find(g => g.toLowerCase() === s.family.toLowerCase()) ?? s.family;
+            return !this.googleFamilies.has(catalogName) || coversWords(catalogName);
+          })
+          .slice(0, staticTop)
+      : [];
+
+    const url = new URL("./google-fonts.js", import.meta.url).href;
+    const { loadGoogleFace } = await import(url) as typeof import("./google-fonts.js");
+    const presetByFamily = new Map<string, Record<string, number>>();
+    const tasks: Array<Promise<FontChoice[]>> = [];
+
+    for (const { m, catalogName } of selectedVar) {
+      const wghtAxis = m.axes.find(a => a.tag === "wght");
+      const weightRange: [number, number] | undefined = wghtAxis
+        ? [Math.max(100, Math.round(wghtAxis.min)), Math.min(900, Math.round(wghtAxis.max))]
+        : undefined;
+      const presetWght = m.presetAxes?.wght;
+      const targetWeight = typeof presetWght === "number" && Number.isFinite(presetWght)
+        ? String(Math.max(100, Math.min(900, Math.round(presetWght))))
+        : "400";
+      const presetWdth = m.presetAxes?.wdth;
+      const stretchOpt = typeof presetWdth === "number" && Number.isFinite(presetWdth)
+        ? { stretch: presetWdth }
+        : {};
+      if (m.presetAxes) {
+        presetByFamily.set(catalogName.toLowerCase(), { ...defaultAxisValues(m.axes), ...m.presetAxes });
+      }
+      tasks.push(
+        loadGoogleFace({
+          family: catalogName,
+          weight: targetWeight,
+          style: preferredStyle,
+          ...(weightRange ? { weightRange } : {}),
+        }).then(() => {
+          const out: FontChoice[] = [{ family: catalogName, weight: targetWeight, style: preferredStyle, ...stretchOpt }];
+          if (wghtAxis && targetWeight !== "400" && wghtAxis.min <= 400 && wghtAxis.max >= 400) {
+            out.push({ family: catalogName, weight: "400", style: preferredStyle, ...stretchOpt });
+          } else if (wghtAxis && targetWeight === "400" && wghtAxis.max >= 700 && wghtAxis.min <= 700) {
+            out.push({ family: catalogName, weight: "700", style: preferredStyle, ...stretchOpt });
+          }
+          return out;
+        }, () => []),
+      );
+    }
+
+    for (const s of staticMatches) {
+      const catalogName = [...this.googleFamilies].find(g => g.toLowerCase() === s.family.toLowerCase()) ?? s.family;
+      tasks.push(
+        loadGoogleFace({
+          family: catalogName,
+          weight: s.weight,
+          style: s.style,
+        }).then(() => [{ family: catalogName, weight: s.weight, style: s.style }], () => []),
+      );
+    }
+
+    const batches = await Promise.all(tasks);
+    return {
+      choices: this.mergeFontChoices([], batches.flat()),
+      presetByFamily,
+      vector: desc.vector,
+      measuredGlyphs: desc.measuredGlyphs,
+      hasStatic: staticMatches.length > 0,
+      hasIndexes: true,
+    };
+  }
+
   private async findGoogleFonts(manual = false, extended = false) {
     const image = this.image(), region = this.region, words = this.words;
     if (!image || !region || !words) return;
     const ticket = ++this.fontSearch;
+    const arc = this.arc;
+    const preferredStyle: "normal" | "italic" = this.input("font-style").value === "italic" ? "italic" : "normal";
+    // The letters alone, in their own colours: other shapes in the box would be
+    // matched as if they were part of the font.
+    const canvas = arc && this.detection ? unrollArcImage(image, region, this.detection)
+      : this.straight ? lineLetterImage(image, region, this.straight) : cropLine(image, region, 1024).canvas;
     this.status("Checking the font identification index…");
     try {
       const availability = await fetch(new URL("./fonts/fontid/available.json", import.meta.url))
         .then(r => r.ok ? r.json() as Promise<{ available: boolean }> : { available: false });
       if (!availability.available) {
-        if (ticket !== this.fontSearch) return;
+        const geo = await this.geometryOflChoices(canvas, words, preferredStyle, 4, 4,
+          () => ticket === this.fontSearch && words === this.words && region === this.region);
+        if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
+        if (geo.choices.length) {
+          const ranked = arc
+            ? fitOnArc(image.ownerDocument, region, (this.detection ?? this.manualDetection(image, region, arc)).target,
+                arc, this.detection ?? this.manualDetection(image, region, arc), words, geo.choices, true)
+            : fitFonts(image, region, words, geo.choices, this.straight?.target, this.straight?.colour, true).fits;
+          const topChoices = (ranked.length ? ranked : geo.choices).slice(0, 4);
+          const vars = this.variationsForChoice(topChoices[0], geo.presetByFamily);
+          if (vars) this.variationSettings = vars;
+          this.fit(true, false, topChoices);
+          return;
+        }
         if (manual) this.fit(true);
         this.status(manual ? "FontID model is not installed yet. Showing available local font matches." :
           "Text fitted. Font identification will be available when the FontID model is installed.");
@@ -1308,11 +1516,6 @@ export class TextEditor {
       this.status("Identifying the font on your device. The first search loads the model.");
       const url = new URL("./fontid.js", import.meta.url).href;
       const { adobeLinks, matchName, identify, identifyConfidence, smallLetteringWarning } = await import(url) as typeof import("./fontid.js");
-      const arc = this.arc;
-      // The letters alone, in their own colours: other shapes in the box would be
-      // matched as if they were part of the font.
-      const canvas = arc && this.detection ? unrollArcImage(image, region, this.detection)
-        : this.straight ? lineLetterImage(image, region, this.straight) : cropLine(image, region, 1024).canvas;
       const usableFamilies = await this.fontFamiliesFor(words);
       if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
       const found = this.found.find(line => line.region === region && line.words === words);
@@ -1324,14 +1527,22 @@ export class TextEditor {
       const usable = (hit: { family_name: string }) => installed.has(hit.family_name) || this.googleFamilies.has(hit.family_name);
       const moreButton = this.shell.querySelector<HTMLButtonElement>("[data-compare-more-fonts]");
       const moreNote = this.shell.querySelector<HTMLElement>("[data-compare-more-note]");
-      const faces = await this.loadChoices(candidates, extended ? 12 : 4, words);
+      let faces = await this.loadChoices(candidates, extended ? 12 : 4, words);
       if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
+      let presetByFamily = new Map<string, Record<string, number>>();
+      if (extended || faces.length < 3) {
+        const geo = await this.geometryOflChoices(canvas, words, preferredStyle, 3, 3,
+          () => ticket === this.fontSearch && words === this.words && region === this.region);
+        if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
+        faces = this.mergeFontChoices(faces, geo.choices);
+        presetByFamily = geo.presetByFamily;
+      }
       const confidence = await identifyConfidence(candidates);
       if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
       if (faces.length && extended) {
         const current: FontChoice | null = this.validFamily ? {
           family: this.family, weight: this.input("weight").value,
-          style: this.input("font-style").value === "italic" ? "italic" : "normal",
+          style: preferredStyle,
         } : null;
         try {
           const ranked = this.arc
@@ -1342,8 +1553,17 @@ export class TextEditor {
         } catch {
           this.fit(true, false, withCurrentFace(faces.slice(0, 4), current), true);
         }
-      } else if (faces.length) this.fit(true, false, faces);
-      else this.clearSuggestions();
+      } else if (faces.length) {
+        if (presetByFamily.size) {
+          const ranked = this.arc
+            ? fitOnArc(image.ownerDocument, region, (this.detection ?? this.manualDetection(image, region, this.arc)).target,
+                this.arc, this.detection ?? this.manualDetection(image, region, this.arc), words, faces, true)
+            : fitFonts(image, region, words, faces, this.straight?.target, this.straight?.colour, true).fits;
+          const vars = this.variationsForChoice(ranked[0] ?? faces[0], presetByFamily);
+          if (vars) this.variationSettings = vars;
+        }
+        this.fit(true, false, faces);
+      } else this.clearSuggestions();
       const showMore = !extended && candidates.filter(usable).length > 4;
       if (moreButton) moreButton.hidden = !showMore;
       if (moreNote) moreNote.hidden = !showMore;
@@ -1364,6 +1584,9 @@ export class TextEditor {
       const unavailable = candidates.filter(hit => !usable(hit));
       const listed = candidates.filter(hit => usable(hit) && adobeLinks(hit).length);
       if (unavailable.length || listed.length) {
+        const cropLuma = canvasToLuma(canvas);
+        const cropDesc = cropLuma ? describeLineCrop({ ...cropLuma, words }) : null;
+        const encodedVec = cropDesc && cropDesc.measuredGlyphs > 0 ? encodeQueryVector(cropDesc.vector) : "";
         const doc = this.shell.ownerDocument;
         const details = doc.createElement("details");
         const summary = doc.createElement("summary");
@@ -1379,10 +1602,17 @@ export class TextEditor {
             const url = new URL("./variable-finder.html", import.meta.url);
             url.searchParams.set("font", hit.family_name);
             url.searchParams.set("from", "editor");
+            url.searchParams.set("sample", words);
+            if (encodedVec) url.searchParams.set("vec", encodedVec);
             this.finderWindow = doc.defaultView?.open(url.href, "_blank") ?? null;
             if (!this.finderWindow) this.status("Allow pop-ups to open the variable font finder.");
           });
-          label.append(tryFree);
+          const fitFree = doc.createElement("button");
+          fitFree.type = "button";
+          fitFree.setAttribute("data-fit-free-inline", "");
+          fitFree.textContent = "Fit free match here";
+          fitFree.addEventListener("click", () => void this.matchLocalVariableFonts());
+          label.append(tryFree, " ", fitFree);
           appendLinks(label, adobeLinks(hit));
           details.append(label);
         }
@@ -1408,74 +1638,46 @@ export class TextEditor {
     }
   }
 
-  /** Rank the 584 bundled OFL variable fonts from this line's geometry + pixel overlap in-editor. */
+  /** Rank bundled OFL variable presets + static Google/OFL styles from this line's geometry + pixel overlap. */
   private async matchLocalVariableFonts() {
     const image = this.image(), region = this.region, words = this.words;
     if (!image || !region || !words) return;
     const ticket = ++this.fontSearch;
     this.status("Matching free Google Fonts OFL variable fonts on your device…");
     try {
-      const index = await loadBundledVariableIndex(import.meta.url);
-      if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
-      if (!index) {
-        this.status("Variable OFL font index is unavailable. Use Find free variable match instead.");
-        return;
-      }
       const arc = this.arc;
       const canvas = arc && this.detection ? unrollArcImage(image, region, this.detection)
         : this.straight ? lineLetterImage(image, region, this.straight) : cropLine(image, region, 1024).canvas;
-      const luma = canvasToLuma(canvas);
-      if (!luma) {
+      const preferredStyle: "normal" | "italic" = this.input("font-style").value === "italic" ? "italic" : "normal";
+      const geo = await this.geometryOflChoices(canvas, words, preferredStyle, 6, 5,
+        () => ticket === this.fontSearch && words === this.words && region === this.region);
+      if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
+      if (!geo.hasIndexes) {
+        this.status("Variable OFL font index is unavailable. Use Find free variable match instead.");
+        return;
+      }
+      if (!geo.vector) {
         this.status("Select a larger line before matching variable fonts.");
         return;
       }
-      const desc = describeLineCrop({ ...luma, words });
-      const matches = rankVariableFonts(desc.vector, index, {
-        top: 8,
-        layoutWeight: 0.45,
-        dedupLatin: true,
-        flareGate: true,
-        preferSerifCategory: true,
-      });
-      const url = new URL("./google-fonts.js", import.meta.url).href;
-      const { loadGoogleFace } = await import(url) as typeof import("./google-fonts.js");
-      const loaded: FontChoice[] = [];
-      for (const m of matches) {
-        if (ticket !== this.fontSearch) return;
-        // Resolve canonical Google catalog casing when available.
-        const catalogName = [...this.googleFamilies].find(g => g.toLowerCase() === m.family.toLowerCase()) ?? m.family;
-        const wghtAxis = m.axes.find(a => a.tag === "wght");
-        const style: "normal" | "italic" = this.input("font-style").value === "italic" ? "italic" : "normal";
-        const weightRange: [number, number] | undefined = wghtAxis
-          ? [Math.max(100, Math.round(wghtAxis.min)), Math.min(900, Math.round(wghtAxis.max))]
-          : undefined;
-        try {
-          await loadGoogleFace({
-            family: catalogName,
-            weight: "400",
-            style,
-            ...(weightRange ? { weightRange } : {}),
-          });
-          loaded.push({ family: catalogName, weight: "400", style });
-          if (wghtAxis && wghtAxis.max >= 700 && wghtAxis.min <= 700) {
-            loaded.push({ family: catalogName, weight: "700", style });
-          }
-        } catch {
-          // Skip families that fail to load (offline or blocked CDN).
-        }
-      }
-      if (ticket !== this.fontSearch || words !== this.words || region !== this.region) return;
-      if (!loaded.length) {
+      if (!geo.choices.length) {
         this.status("Could not load variable OFL fonts. Check your connection or try local fonts.");
         return;
       }
       const ranked = arc
         ? fitOnArc(image.ownerDocument, region, (this.detection ?? this.manualDetection(image, region, arc)).target,
-            arc, this.detection ?? this.manualDetection(image, region, arc), words, loaded, true)
-        : fitFonts(image, region, words, loaded, this.straight?.target, this.straight?.colour, true).fits;
-      const topChoices = (ranked.length ? ranked : loaded).slice(0, 4);
+            arc, this.detection ?? this.manualDetection(image, region, arc), words, geo.choices, true)
+        : fitFonts(image, region, words, geo.choices, this.straight?.target, this.straight?.colour, true).fits;
+      const topChoices = (ranked.length ? ranked : geo.choices).slice(0, 4);
+      const bestChoice = topChoices[0];
+      if (bestChoice) {
+        const vars = this.variationsForChoice(bestChoice, geo.presetByFamily);
+        if (vars) this.variationSettings = vars;
+        else if (!this.variableFonts.has(bestChoice.family.toLowerCase())) this.variationSettings = "";
+      }
       this.fit(true, false, topChoices);
-      this.status(`Matched ${topChoices.length} free variable OFL fonts by geometry and pixel overlap (${desc.measuredGlyphs} glyphs measured).`);
+      const poolDesc = geo.hasStatic ? "variable OFL fonts (+ static OFL)" : "variable OFL fonts";
+      this.status(`Matched ${topChoices.length} free ${poolDesc} by geometry and pixel overlap (${geo.measuredGlyphs} glyphs measured).`);
     } catch {
       if (ticket !== this.fontSearch) return;
       this.status("Could not match variable OFL fonts right now.");
@@ -1514,6 +1716,8 @@ export class TextEditor {
           fits = fitOnArc(doc, region, detection.target, arc, detection, this.words, faces);
         }
         colour = detection.colour;
+      } else if (this.straight && Math.abs(this.straight.angle) >= 1.5) {
+        ({ fits, colour } = fitRotatedLine(image, region, this.words, faces, this.straight));
       } else {
         ({ fits, colour } = fitFonts(image, region, this.words, faces, this.straight?.target, this.straight?.colour));
         if (this.straight) colour = this.straight.colour;
@@ -1631,6 +1835,7 @@ export class TextEditor {
 
   private useFit(fit: TextFit) {
     if (fit.curve !== undefined && fit.arc !== undefined) this.setCurve(fit.curve, fit.arc);
+    if (fit.angle !== undefined) this.set("angle", Math.round(fit.angle * 100) / 100);
     this.set("family", fit.family);
     this.input("font-picker").value = fit.family;
     const snappedWeight = String(Math.max(100, Math.min(900, Math.round(Number(fit.weight) / 100) * 100 || 400)));
@@ -1860,6 +2065,8 @@ export class TextEditor {
     }
     if (this.variationSettings) fields.variations = this.variationSettings;
     if (Math.abs(this.wordSpacing) > 0.01) fields.wordSpacing = this.wordSpacing;
+    const angle = this.number("angle");
+    if (!this.arc && Math.abs(angle) >= 0.05) fields.angle = Math.round(angle * 100) / 100;
     return fields;
   }
 
@@ -1968,6 +2175,7 @@ export class TextEditor {
     this.finishDrawing();
     this.region = run.region;
     for (const field of RUN_FIELDS) this.set(field, run.fields[field] ?? "");
+    this.set("angle", run.fields.angle ?? 0);
     this.variationSettings = sanitizeVariations(run.fields.variations);
     this.wordSpacing = typeof run.fields.wordSpacing === "number" ? run.fields.wordSpacing : 0;
     this.renderVariableAxes(true);

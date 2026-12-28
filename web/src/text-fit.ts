@@ -11,15 +11,37 @@ export interface TextFit extends TextStyle {
   unrefinedScore?: number;
   /** Curved runs only: signed baseline radius and the "arc" field (see arcFromFields). */
   curve?: number; arc?: string;
+  /** Rotated straight runs only: baseline tilt angle in degrees (clockwise positive). */
+  angle?: number;
 }
 
 export const fontFamily = (family: string): string =>
   ["serif", "sans-serif", "monospace", "system-ui"].includes(family)
     ? family : JSON.stringify(family);
 
-function canvasFont(face: FontChoice, size: number) {
+/** Map numeric OpenType ``wdth`` (50..200) to the nearest Canvas2D ``fontStretch`` keyword. */
+export function stretchKeyword(wdth?: number): CanvasFontStretch {
+  if (typeof wdth !== "number" || !Number.isFinite(wdth)) return "normal";
+  if (wdth <= 56.25) return "ultra-condensed";
+  if (wdth <= 68.75) return "extra-condensed";
+  if (wdth <= 81.25) return "condensed";
+  if (wdth <= 93.75) return "semi-condensed";
+  if (wdth < 106.25) return "normal";
+  if (wdth < 118.75) return "semi-expanded";
+  if (wdth < 137.5) return "expanded";
+  if (wdth < 175) return "extra-expanded";
+  return "ultra-expanded";
+}
+
+function applyCanvasFont(ctx: CanvasRenderingContext2D, face: FontChoice, size: number) {
   // Chromium's Canvas2D ctx.font shorthand rejects percentage font-stretch (falling
-  // back to "10px sans-serif"), while continuous numeric weights (1-1000) work natively.
+  // back to "10px sans-serif"), while continuous numeric weights (1-1000) and the
+  // dedicated ctx.fontStretch keyword property work natively.
+  ctx.font = canvasFont(face, size);
+  if ("fontStretch" in ctx) ctx.fontStretch = stretchKeyword(face.stretch);
+}
+
+function canvasFont(face: FontChoice, size: number) {
   return `${face.style === "italic" ? "italic " : ""}${face.weight} ${size}px ${fontFamily(face.family)}`;
 }
 
@@ -73,7 +95,7 @@ export const arcStartOffset = (a: Arc, x: number): number => ARC_LEAD * a.r + x;
 
 /** Per-character advance positions at 100px, so layouts at any size are cheap. */
 function advances(ctx: CanvasRenderingContext2D, face: FontChoice, words: string) {
-  ctx.font = canvasFont(face, 100);
+  applyCanvasFont(ctx, face, 100);
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   ctx.fontKerning = "normal";
   const chars = Array.from(words);
@@ -591,7 +613,7 @@ export function fitOnArc(doc: Document, region: Region,
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.setTransform(s, 0, 0, s, -region.x * s, -region.y * s);
-      ctx.font = canvasFont(face, size);
+      applyCanvasFont(ctx, face, size);
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
       ctx.fontKerning = "normal";
       drawOnArc(ctx, lay, size, { ...arc, r: arc.r + dr }, x, tracking, shifts);
@@ -689,6 +711,8 @@ export interface LineDetection {
   /** Baseline through the letters, y = a + b·x, in image pixels. */
   a: number;
   b: number;
+  /** Baseline tilt angle in degrees (clockwise positive); 0 when |angle| < 1.5°. */
+  angle: number;
   /** Typical letter height, image pixels. */
   height: number;
   /** Bounding box of the letters, image pixels. */
@@ -696,6 +720,41 @@ export interface LineDetection {
   /** The letters alone over the region at `scale`; shapes that share the box are dropped. */
   target: Target;
   colour: string;
+}
+
+/** Convert baseline slope dy/dx to degrees; snap near-horizontal lines (<1.5°) to 0. */
+export function slopeToAngle(slope: number): number {
+  if (!Number.isFinite(slope)) return 0;
+  const deg = Math.atan(slope) * 180 / Math.PI;
+  return Math.abs(deg) < 1.5 ? 0 : Math.round(deg * 100) / 100;
+}
+
+/** Format an SVG ``rotate(angle x y)`` transform string, or empty for horizontal text. */
+export function rotatedTransform(angle: number | undefined, x: number, y: number): string {
+  if (typeof angle !== "number" || !Number.isFinite(angle) || Math.abs(angle) < 0.05) return "";
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return `rotate(${r(angle)} ${r(x)} ${r(y)})`;
+}
+
+/** Map a point from an un-rotated line canvas back into image coordinates. */
+export function unrotatedToImage(
+  u: number,
+  v: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  pivotX: number,
+  pivotY: number,
+  angleDeg: number,
+): { x: number; y: number } {
+  const rad = angleDeg * Math.PI / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const du = u - canvasWidth / 2;
+  const dv = v - canvasHeight / 2;
+  return {
+    x: pivotX + du * cos - dv * sin,
+    y: pivotY + du * sin + dv * cos,
+  };
 }
 
 /**
@@ -730,10 +789,11 @@ export function detectStraight(image: HTMLImageElement, region: Region): LineDet
   for (const [i, j] of pairs) {
     const p = letters[i]!, r = letters[j]!;
     const slope = i === j || Math.abs(r.cx - p.cx) < 1e-6 ? 0 : (r.cy - p.cy) / (r.cx - p.cx);
-    if (Math.abs(slope) > 0.36) continue;
+    if (Math.abs(slope) > 1.0) continue;
     const a = p.cy - slope * p.cx;
-    const inliers = letters.filter(l => Math.abs(l.cy - a - slope * l.cx) <= tol);
-    const err = inliers.reduce((e, l) => e + Math.abs(l.cy - a - slope * l.cx), 0);
+    const cosA = 1 / Math.hypot(1, slope);
+    const inliers = letters.filter(l => Math.abs(l.cy - a - slope * l.cx) * cosA <= tol);
+    const err = inliers.reduce((e, l) => e + Math.abs(l.cy - a - slope * l.cx) * cosA, 0);
     if (inliers.length > bestLine.inliers.length ||
       (inliers.length === bestLine.inliers.length && err < bestLine.err)) bestLine = { a, b: slope, inliers, err };
   }
@@ -744,32 +804,39 @@ export function detectStraight(image: HTMLImageElement, region: Region): LineDet
     const mx = pts.reduce((t, p) => t + p[0]!, 0) / pts.length, my = pts.reduce((t, p) => t + p[1]!, 0) / pts.length;
     let sxx = 0, sxy = 0;
     for (const p of pts) { sxx += (p[0]! - mx) ** 2; sxy += (p[0]! - mx) * (p[1]! - my); }
-    const b = sxx > 1e-9 ? Math.max(-0.36, Math.min(0.36, sxy / sxx)) : 0;
+    const b = sxx > 1e-9 ? Math.max(-1.0, Math.min(1.0, sxy / sxx)) : 0;
     return { a: my - b * mx, b };
   };
   let bottoms = inliers.map(l => [(l.x0 + l.x1) / 2, l.y1]);
   let base = fitLine(bottoms);
-  const height = quantile(inliers.map(l => l.y1 - l.y0), 0.8);
-  bottoms = bottoms.filter(p => Math.abs(p[1]! - base.a - base.b * p[0]!) <= 0.15 * height);
+  const cosB = 1 / Math.hypot(1, base.b);
+  const angle = slopeToAngle(base.b);
+  const rawHeight = quantile(inliers.map(l => l.y1 - l.y0), 0.8);
+  const height = angle !== 0 ? rawHeight * Math.max(0.65, cosB) : rawHeight;
+  bottoms = bottoms.filter(p => Math.abs(p[1]! - base.a - base.b * p[0]!) * cosB <= 0.18 * rawHeight);
   if (bottoms.length >= 2) base = fitLine(bottoms);
+  const finalAngle = slopeToAngle(base.b);
+  const finalCos = 1 / Math.hypot(1, base.b);
   const left = Math.min(...inliers.map(l => l.x0)), right = Math.max(...inliers.map(l => l.x1));
   const maxArea = Math.max(...inliers.map(l => l.area));
   const keep = new Uint8Array(count);
   const inlierIds = new Set(inliers.map(l => l.id));
   const inBand = new Float64Array(count), total = new Float64Array(count);
+  const bandScale = finalAngle !== 0 ? 1 / Math.max(0.5, finalCos) : 1;
   for (let i = 0; i < labels.length; i++) {
     const id = labels[i]!;
     if (id < 0) continue;
     const x = i % W, y = (i - x) / W, yb = base.a + base.b * x;
     total[id]!++;
-    if (y >= yb - 1.35 * height && y <= yb + 0.5 * height && x >= left - 1.2 * height && x <= right + 1.2 * height) inBand[id]!++;
+    if (y >= yb - 1.35 * height * bandScale && y <= yb + 0.5 * height * bandScale &&
+      x >= left - 1.2 * height && x <= right + 1.2 * height) inBand[id]!++;
   }
   for (const b of st) {
     const w = b.x1 - b.x0, hh = b.y1 - b.y0;
     // Rules and ring pieces: thin across the line but long along it.
-    const sliver = hh < 0.25 * height && w > 1.2 * height;
+    const sliver = finalAngle === 0 && hh < 0.25 * height && w > 1.2 * height;
     keep[b.id] = Number(inlierIds.has(b.id) ||
-      (!sliver && inBand[b.id]! >= 0.6 * total[b.id]! && b.area <= 1.5 * maxArea && hh <= 1.6 * height));
+      (!sliver && inBand[b.id]! >= 0.6 * total[b.id]! && b.area <= 1.5 * maxArea && hh <= 1.6 * rawHeight));
   }
   const mask = Uint8Array.from(labels, id => id >= 0 && keep[id] ? 1 : 0);
   let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -784,7 +851,7 @@ export function detectStraight(image: HTMLImageElement, region: Region): LineDet
   if (x1 <= x0) return null;
   const colour = dominantColour(ctx.getImageData(0, 0, W, H), mask) ?? ink.hex;
   return {
-    a: region.y + base.a / q - base.b * region.x, b: base.b, height: height / q,
+    a: region.y + base.a / q - base.b * region.x, b: base.b, angle: finalAngle, height: height / q,
     box: { x: region.x + x0 / q, y: region.y + y0 / q, width: (x1 - x0) / q, height: (y1 - y0) / q },
     target: { mask, width: W, height: H, scale: q }, colour,
   };
@@ -793,8 +860,107 @@ export function detectStraight(image: HTMLImageElement, region: Region): LineDet
 /** Whether an outline belongs to a straight line of lettering (not art sharing the box). */
 export function onLineBand(det: LineDetection, box: { x: number; y: number; width: number; height: number }) {
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2, yb = det.a + det.b * cx, h = det.height;
-  return cy >= yb - 1.4 * h && cy <= yb + 0.5 * h && box.height <= 2 * h &&
+  const band = Math.abs(det.angle) >= 1.5 ? 1 / Math.max(0.5, 1 / Math.hypot(1, det.b)) : 1;
+  return cy >= yb - 1.4 * h * band && cy <= yb + 0.5 * h * band && box.height <= 2 * h * band &&
     box.x >= det.box.x - 0.6 * h && box.x + box.width <= det.box.x + det.box.width + 0.6 * h;
+}
+
+/** Counter-rotate a tilted straight line onto a clean upright canvas for OCR, FontID, and fitting. */
+export function unrotateLineCanvas(
+  image: HTMLImageElement,
+  region: Region,
+  det: LineDetection,
+  maxWidth = 1024,
+): { canvas: HTMLCanvasElement; region: Region; pivotX: number; pivotY: number; angle: number; scale: number } {
+  const pivotX = det.box.x + det.box.width / 2;
+  const pivotY = det.a + det.b * pivotX;
+  const rad = det.angle * Math.PI / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const span = Math.abs(det.box.width * cos) + Math.abs(det.box.height * sin);
+  const outW = Math.max(16, Math.min(maxWidth, Math.ceil(span + det.height * 1.4)));
+  const outH = Math.max(16, Math.ceil(det.height * 2.8));
+  const scale = outW / Math.max(1, span + det.height * 1.4);
+  const canvas = image.ownerDocument.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const bg = luminance(det.colour) < 140 ? "#ffffff" : "#000000";
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.save();
+  ctx.translate(outW / 2, outH / 2);
+  ctx.scale(scale, scale);
+  ctx.rotate(-rad);
+  ctx.drawImage(image, -pivotX, -pivotY);
+  ctx.restore();
+  void region;
+  return {
+    canvas,
+    region: { x: 0, y: 0, width: outW, height: outH },
+    pivotX,
+    pivotY,
+    angle: det.angle,
+    scale,
+  };
+}
+
+/** Counter-rotated OCR canvas for a tilted straight line. */
+export function rotatedLineOcrCanvas(
+  image: HTMLImageElement,
+  region: Region,
+  det: LineDetection,
+  mode: "binary" | "gray" = "binary",
+): HTMLCanvasElement {
+  const u = unrotateLineCanvas(image, region, det, 1400);
+  const ctx = u.canvas.getContext("2d", { willReadFrequently: true })!;
+  const pixels = ctx.getImageData(0, 0, u.canvas.width, u.canvas.height);
+  const ink = measureInk(pixels);
+  const out = image.ownerDocument.createElement("canvas");
+  out.width = ink.right - ink.left + 32;
+  out.height = ink.bottom - ink.top + 32;
+  const octx = out.getContext("2d")!;
+  octx.fillStyle = "white";
+  octx.fillRect(0, 0, out.width, out.height);
+  let ocr = ink.ocr;
+  if (mode === "gray") {
+    ocr = ctx.createImageData(u.canvas.width, u.canvas.height);
+    ocr.data.set(grayscaleOcrPixels(pixels.data, u.canvas.width, u.canvas.height));
+  }
+  octx.putImageData(ocr, 16 - ink.left, 16 - ink.top, ink.left, ink.top, ink.right - ink.left, ink.bottom - ink.top);
+  return out;
+}
+
+/** Fit fonts against a tilted straight line by fitting in its un-rotated frame and mapping back. */
+export function fitRotatedLine(
+  image: HTMLImageElement,
+  region: Region,
+  words: string,
+  faces: FontChoice[],
+  det: LineDetection,
+  quick = false,
+): { fits: TextFit[]; colour: string } {
+  const u = unrotateLineCanvas(image, region, det, 640);
+  const fakeImg = {
+    ownerDocument: image.ownerDocument,
+    naturalWidth: u.canvas.width,
+    naturalHeight: u.canvas.height,
+  } as unknown as HTMLImageElement;
+  const uprightFit = fitFontsFromCanvas(u.canvas, u.region, fakeImg.ownerDocument, words, faces, undefined, det.colour, quick);
+  const mapped: TextFit[] = uprightFit.fits.map(f => {
+    const pt = unrotatedToImage(f.x, f.baseline, u.canvas.width, u.canvas.height, u.pivotX, u.pivotY, u.angle);
+    return {
+      ...f,
+      size: f.size / u.scale,
+      tracking: f.tracking / u.scale,
+      wordSpacing: (f.wordSpacing ?? 0) / u.scale,
+      offsets: f.offsets.map(v => v / u.scale),
+      x: pt.x,
+      baseline: pt.y,
+      angle: u.angle,
+    };
+  });
+  return { fits: mapped, colour: det.colour || uprightFit.colour };
 }
 
 /** Whether pixel (x, y) of a crop at `sx`,`sy` from `region` falls on a kept letter (1 px slack). */
@@ -922,6 +1088,9 @@ const luminance = (hex: string) => {
  * font identification: other shapes in the box are painted out.
  */
 export function lineLetterImage(image: HTMLImageElement, region: Region, det: LineDetection): HTMLCanvasElement {
+  if (Math.abs(det.angle) >= 1.5) {
+    return unrotateLineCanvas(image, region, det, 640).canvas;
+  }
   const pad = 0.3 * det.height;
   const box = { x: Math.max(0, det.box.x - pad), y: Math.max(0, det.box.y - pad),
     width: det.box.width + 2 * pad, height: det.box.height + 2 * pad };
@@ -1025,7 +1194,7 @@ export function renderDiffCanvas(
   testCanvas.width = width;
   testCanvas.height = height;
   const tctx = testCanvas.getContext("2d")!;
-  tctx.font = canvasFont(fit, fit.size * sy);
+  applyCanvasFont(tctx, fit, fit.size * sy);
   tctx.fontKerning = "normal";
   if ("letterSpacing" in tctx) tctx.letterSpacing = `${fit.tracking * sx}px`;
   if ("wordSpacing" in tctx) tctx.wordSpacing = `${(fit.wordSpacing ?? 0) * sx}px`;
@@ -1109,7 +1278,16 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
   // Keep a higher fitting resolution for these long, shallow selections.
   const fitWidth = region.width / Math.max(1, region.height) > 8 && region.height < 100
     ? Math.min(1400, Math.max(480, Math.ceil(region.width))) : 480;
-  const { canvas, ctx, sx, sy } = cropLine(image, region, fitWidth);
+  const { canvas } = cropLine(image, region, fitWidth);
+  return fitFontsFromCanvas(canvas, region, image.ownerDocument, words, faces, keep, colour, quick);
+}
+
+function fitFontsFromCanvas(canvas: HTMLCanvasElement, region: Region, doc: Document, words: string,
+  faces: FontChoice[], keep?: Target, colour?: string, quick = false): { fits: TextFit[]; colour: string } {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const sx = canvas.width / region.width;
+  const sy = canvas.height / region.height;
+  void doc;
   const { width, height } = canvas;
   const pixels = ctx.getImageData(0, 0, width, height);
   const ink = measureInk(pixels);
@@ -1126,14 +1304,14 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
     if (supportsTracking) ctx.letterSpacing = "0px";
     if (supportsWordSpacing) ctx.wordSpacing = "0px";
     ctx.fontKerning = "normal";
-    ctx.font = canvasFont(face, 48);
+    applyCanvasFont(ctx, face, 48);
     const reference = ctx.measureText(words);
     const seed = 48 * (ink.bottom - ink.top) /
       Math.max(1, reference.actualBoundingBoxAscent + reference.actualBoundingBoxDescent);
     function evaluate(size: number, tracking: number, x: number, baseline: number, wordSpacing = 0) {
       if (size < 1) return;
       const testContext = ctx;
-      testContext.font = canvasFont(face, size);
+      applyCanvasFont(testContext, face, size);
       if (supportsTracking) testContext.letterSpacing = `${tracking}px`;
       if (supportsWordSpacing) testContext.wordSpacing = `${wordSpacing}px`;
       testContext.clearRect(0, 0, width, height);
@@ -1155,7 +1333,7 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
     }
     for (const factor of quick ? [.92, 1, 1.08] : [.78, .88, .94, 1, 1.06, 1.14, 1.25]) {
       const size = seed * factor;
-      ctx.font = canvasFont(face, size);
+      applyCanvasFont(ctx, face, size);
       if (supportsTracking) ctx.letterSpacing = "0px";
       const bounds = ctx.measureText(words);
       const glyphWidth = bounds.actualBoundingBoxLeft + bounds.actualBoundingBoxRight;
@@ -1222,7 +1400,7 @@ export function fitFonts(image: HTMLImageElement, region: Region, words: string,
       // glyph at its kerned position to retain its complete outline.
       if (!best.offsets.length && canPositionLatin(words) &&
           width * height * words.length <= 8_000_000 && words.length <= 50) {
-        ctx.font = canvasFont(face, best.size * sy);
+        applyCanvasFont(ctx, face, best.size * sy);
         ctx.fontKerning = "normal";
         if (supportsTracking) ctx.letterSpacing = "0px";
         if (supportsWordSpacing) ctx.wordSpacing = "0px";

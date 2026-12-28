@@ -15,10 +15,15 @@
 <h1>Font Substitute Finder</h1>
 <p class="muted">Compare measured alternatives for a typeface and take a Google Font into the PLATE lettering editor.</p>
 <section class="controls">
-<label for="source">Original font</label>
+<label for="search">Filter fonts</label>
+<div class="row">
+<input id="search" type="search" placeholder="Filter by name or category…" style="width:min(100%,280px)">
+<input id="sample" type="text" value="Handgloves 012345" aria-label="Preview text" placeholder="Preview text" style="width:min(100%,280px)">
+</div>
+<label for="source" style="margin-top:.75rem">Original font</label>
 <div class="row"><select id="source" disabled><option>Loading benchmark…</option></select>
 <button id="prev" type="button" aria-label="Previous font">←</button><button id="next" type="button" aria-label="Next font">→</button></div>
-<p class="muted">Choose a benchmarked Google font and style. Results reflect the tested samples.</p>
+<p class="muted">Includes 170 measured benchmark pairs (with WebP overlays) plus 1,561 free static Google Fonts OFL families.</p>
 <div class="row" aria-label="Preview text">
 <button id="original" type="button" aria-pressed="true">Original sample</button>
 <button id="rewrite" type="button" aria-pressed="false">Changed text</button>

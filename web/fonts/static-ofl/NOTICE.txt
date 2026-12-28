@@ -1,0 +1,2 @@
+Static Google Fonts OFL typographic descriptor index.
+Derived strictly from open-source Google Fonts (OFL/Apache-2.0); contains zero Adobe data and zero font outlines.

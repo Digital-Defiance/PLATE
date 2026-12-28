@@ -73,6 +73,8 @@ try {
 
   const cardCount = await page.locator("article.card").count();
   assert.equal(cardCount, 12);
+  const staticCardCount = await page.locator("article.static-card").count();
+  assert.equal(staticCardCount, 6);
   // Adjust first card's wght slider and verify live CSS declaration updates.
   const firstSlider = page.locator("article.card input[type='range']").first();
   await firstSlider.fill("650");
@@ -114,6 +116,46 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("article.card").length > 0);
   const firstCat = await page.locator("article.card .badge").first().textContent();
   assert.equal(firstCat?.trim(), "Serif");
+
+  // Verify commercial-font geometry handoff (?font=Henriette&sample=LANTERN&vec=...) never empties results!
+  const fakeVec = Buffer.alloc(126 * 2);
+  for (let i = 0; i < 126; i++) fakeVec.writeUInt16LE(i === 70 ? 0x3e00 : 0x3800, i * 2); // serif flare 1.5, others 0.5
+  const b64url = fakeVec.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  await page.goto(`${baseUrl}?font=Henriette&from=editor&sample=LANTERN&vec=${b64url}`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll("article.card").length === 12);
+  assert.equal(await page.inputValue("#sample"), "LANTERN");
+  assert.equal(await page.inputValue("#source"), "crop");
+  assert.equal(await page.locator("article.static-card").count(), 6);
+  const cropCat = await page.locator("article.card .badge").first().textContent();
+  assert.equal(cropCat?.trim(), "Serif");
+
+  // Verify cross-link to substitutions.html preserves &vec= and &sample= and renders 12 static OFL matches across >1,400 options.
+  const staticCropHref = await page.locator('a[href^="./substitutions.html"]').getAttribute("href");
+  assert.match(staticCropHref || "", /vec=/);
+  assert.match(staticCropHref || "", /sample=LANTERN/);
+  await page.click('a[href^="./substitutions.html"]');
+  await page.waitForURL("**/substitutions.html*");
+  await page.waitForFunction(() => document.querySelectorAll("article.static-card").length === 12);
+  assert.equal(await page.inputValue("#sample"), "LANTERN");
+  assert.equal(await page.inputValue("#source"), "crop");
+  const optionCount = await page.locator("#source option").count();
+  assert.ok(optionCount > 1400, `expected >1400 options in static finder, got ${optionCount}`);
+  await page.fill("#search", "cardo");
+  await page.waitForFunction(() => {
+    const first = document.querySelector("#source option");
+    return first && first.textContent?.toLowerCase().includes("cardo");
+  });
+  await page.waitForFunction(() => document.querySelectorAll("article.static-card").length === 12);
+  // Round-trip back to variable-finder preserves &vec= and &sample=.
+  const varBackHref = await page.locator('a[href^="./variable-finder.html"]').getAttribute("href");
+  assert.match(varBackHref || "", /vec=/);
+  assert.match(varBackHref || "", /sample=LANTERN/);
+
+  // Verify bare commercial-font name without &vec= falls back gracefully instead of 0 cards.
+  await page.goto(`${baseUrl}?font=Henriette`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll("article.card").length === 12);
+  assert.match((await page.textContent("#status")) || "", /commercial\/not in OFL/);
+
   assert.deepEqual(errors, []);
   console.log("CHROMIUM SMOKE PASS:", statusText, "| cards:", cardCount, "| shot:", SHOT);
 } finally {

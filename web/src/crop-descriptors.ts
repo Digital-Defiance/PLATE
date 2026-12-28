@@ -56,11 +56,12 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[mid]! : 0.5 * (sorted[mid - 1]! + sorted[mid]!);
 }
 
-/** Extract horizontal ink spans [x0, x1) from a binary foreground mask. */
+/** Extract horizontal ink spans [x0, x1) from a binary foreground mask, optionally splitting touching kerning pairs. */
 export function extractGlyphSpans(
   mask: Uint8Array,
   width: number,
   height: number,
+  expectedCount = 0,
 ): Array<[number, number]> {
   const colInk = new Uint32Array(width);
   for (let y = 0; y < height; y++) {
@@ -83,6 +84,44 @@ export function extractGlyphSpans(
     }
   }
   if (inSpan && width - start >= 1) spans.push([start, width]);
+
+  const need = expectedCount - spans.length;
+  if (expectedCount > 1 && need > 0 && spans.length > 0 && need <= Math.max(3, Math.floor(expectedCount / 2))) {
+    const work = spans.slice();
+    for (let k = 0; k < need; k++) {
+      const medW = Math.max(3, median(work.map(([s, e]) => e - s)));
+      let bestScore = -1;
+      let bestIdx = -1;
+      let bestX = -1;
+      for (let idx = 0; idx < work.length; idx++) {
+        const [x0, x1] = work[idx]!;
+        const w = x1 - x0;
+        if (w < 6) continue;
+        const margin = Math.max(2, Math.round(0.18 * w));
+        if (x0 + margin >= x1 - margin) continue;
+        for (let x = x0 + margin; x < x1 - margin; x++) {
+          let lp = 0;
+          let rp = 0;
+          for (let lx = x0; lx < x; lx++) if (colInk[lx]! > lp) lp = colInk[lx]!;
+          for (let rx = x + 1; rx < x1; rx++) if (colInk[rx]! > rp) rp = colInk[rx]!;
+          const denom = Math.min(lp, rp);
+          if (denom <= 0) continue;
+          const ratio = colInk[x]! / denom;
+          if (ratio > 0.65) continue;
+          const score = (w / medW) * (1 - ratio);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = idx;
+            bestX = x;
+          }
+        }
+      }
+      if (bestIdx < 0) break;
+      const [s0, e0] = work[bestIdx]!;
+      work.splice(bestIdx, 1, [s0, bestX], [bestX, e0]);
+    }
+    if (work.length === expectedCount) return work;
+  }
   return spans;
 }
 
@@ -165,7 +204,7 @@ export function describeLineCrop(input: CropDescriptorInput): CropDescriptorResu
 
   // Collect tight glyph spans aligned with alphanumeric characters in words.
   const alnum = [...words].filter((ch) => CHAR_TO_IDX.has(ch));
-  const spans = extractGlyphSpans(mask, width, height);
+  const spans = extractGlyphSpans(mask, width, height, alnum.length);
   const aligned = spans.length === alnum.length && alnum.length >= 2;
 
   interface Box { ch: string; x0: number; y0: number; bw: number; bh: number; dens: number }

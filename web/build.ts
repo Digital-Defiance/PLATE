@@ -67,6 +67,7 @@ async function main(): Promise<void> {
   await build({ entryPoints: [path.join(SRC_DIR, "substitutions.ts")], outfile: path.join(OUT_DIR, "substitutions.js"),
     bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true });
   await fs.cp(path.join(WEB_DIR, "fonts", "variable"), path.join(fontsOut, "variable"), { recursive: true });
+  await fs.cp(path.join(WEB_DIR, "fonts", "static-ofl"), path.join(fontsOut, "static-ofl"), { recursive: true });
   await fs.copyFile(path.join(WEB_DIR, "variable-finder.html"), path.join(OUT_DIR, "variable-finder.html"));
   await build({ entryPoints: [path.join(SRC_DIR, "variable-finder.ts")], outfile: path.join(OUT_DIR, "variable-finder.js"),
     bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true });

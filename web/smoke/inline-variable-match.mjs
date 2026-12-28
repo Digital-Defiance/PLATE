@@ -55,8 +55,19 @@ try {
   await btn.evaluate(el => {
     const d = el.closest("details");
     if (d) d.open = true;
-    el.click();
   });
+  assert.ok((await page.locator("[data-fit-free-inline]").count()) >= 1, "expected [data-fit-free-inline] beside commercial hits");
+  // Verify "Find free variable match" beside a commercial hit opens variable-finder with &vec= and &sample=
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Find free variable match" }).first().click();
+  const popup = await popupPromise;
+  await popup.waitForLoadState("domcontentloaded");
+  assert.match(popup.url(), /[?&]vec=[A-Za-z0-9_-]{336}/, `expected 336-char vec= in popup URL: ${popup.url()}`);
+  assert.match(popup.url(), /[?&]sample=/, `expected sample= in popup URL: ${popup.url()}`);
+  await popup.waitForFunction(() => document.querySelectorAll("article.card").length === 12);
+  await popup.close();
+
+  await btn.click();
 
   await page.waitForFunction(
     () => (document.querySelector("#text-editor [data-text-status]")?.textContent || "").includes("variable OFL fonts"),
@@ -73,6 +84,8 @@ try {
   const status = await page.locator("#text-editor [data-text-status]").textContent();
   assert.ok(fetched.some(u => u.startsWith(origin) && u.includes("variable-index.json")), "variable-index.json not fetched same-origin");
   assert.ok(fetched.some(u => u.startsWith(origin) && u.includes("variable-vectors.f16.bin")), "variable-vectors.f16.bin not fetched same-origin");
+  assert.ok(fetched.some(u => u.startsWith(origin) && u.includes("static-ofl-index.json")), "static-ofl-index.json not fetched same-origin");
+  assert.ok(fetched.some(u => u.startsWith(origin) && u.includes("static-ofl-vectors.i8.bin")), "static-ofl-vectors.i8.bin not fetched same-origin");
   assert.ok(fetched.some(u => u.startsWith("https://fonts.googleapis.com/")), "expected Google Fonts CSS2 request");
 
   // Exercise the new in-editor variable-axis sliders + one-click Auto-fit axes.

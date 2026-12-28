@@ -1,5 +1,144 @@
 # STATUS (update this at the end of every work session)
 
+## Rotated / diagonal straight-line editable text (`<text transform="rotate(...)">`, up to `±45°`)
+
+- **Baseline tilt detection & rectification (`web/src/text-fit.ts`):**
+  - Extended `LineDetection` with `angle` (degrees, clockwise positive; snaps
+    `|angle| < 1.5°` to `0` so horizontal lines stay bit-identical) and raised
+    `detectStraight()` slope ceiling from `±0.36` (`±20°`) to `±1.0` (`±45°`).
+  - Added pure helpers `slopeToAngle()`, `rotatedTransform()`, and
+    `unrotatedToImage()`.
+  - Added `unrotateLineCanvas()`, `rotatedLineOcrCanvas()`, and
+    `fitRotatedLine()` (sharing `fitFontsFromCanvas()` with `fitFonts()`), and
+    wired `lineLetterImage()` to counter-rotate tilted lines before FontID and
+    OFL descriptor matching.
+- **Editor & SVG emission (`web/index.html`, `web/src/text-editor.ts`):**
+  - Added **Angle (°)** (`[data-text="angle"]`) under *Adjust placement and
+    spacing*, emitted `<text transform="rotate(angle x y)">` in `textGroup()`
+    for tilted non-curved runs, and propagated `angle` through `chooseRegion()`,
+    `ocr()`, `fit()`, `fitProposal()`, `useFit()`, `currentFields()`, and
+    `edit()`.
+- **Verified:**
+  - Web TypeScript: `tsc --noEmit` + `tsc --noEmit -p tsconfig.node.json` clean;
+    **345/345** unit tests passed (`3.01s`, including new `slopeToAngle`,
+    `rotatedTransform`, and `unrotatedToImage` tests in `web/smoke/arc-fit.test.ts`).
+  - Rebuilt `web/dist/` (`main-QRBBVKMT.js`) + wheel (`162,827 bytes`); privacy
+    audit across all **240** `web/dist/` files: **0 hits (PASS)**.
+  - All **5/5** Pyodide Chromium E2E tests (`rotated-text`, `found-lines`,
+    `curved-text`, `editable-text`, `inline-variable-match`): **PASS** (`1m32s`).
+    New `web/smoke/rotated-text.mjs` on a `-15°` `DIAGONAL` banner:
+    **`angle=-14.6°, overlap=93%, transform="rotate(-14.61 219.3 244.56)"`**.
+
+## Canvas2D `wdth` (`fontStretch`) fitting & upgraded Static OFL finder (`1,561` families + `?vec=` handoff)
+
+- **Canvas2D `fontStretch` support (`web/src/text-fit.ts`):**
+  - Added `stretchKeyword()` mapping OpenType `wdth` (`50..200`) to Canvas2D's
+    `CanvasFontStretch` keywords (`ultra-condensed` through `ultra-expanded`)
+    and `applyCanvasFont()` across all 7 Canvas2D font-assignment sites
+    (`advances()`, `fitOnArc()`, `renderDiffCanvas()`, `fitFonts()` seed,
+    evaluate loop, width estimation, and per-glyph fallback).
+  - Always resets `ctx.fontStretch` to `"normal"` when `face.stretch` is unset
+    so condensed/extended candidates never leak onto later draws.
+- **Upgraded `substitutions.html` (`web/src/substitutions.ts`, `web/substitutions.html`, `web/src/variable-finder.ts`):**
+  - Preserves all 170 WebP IoU-benchmarked pairs while adding the full
+    `static-ofl-index.json` catalog (`6,410` cuts / `1,561` families), live
+    search filter (`#search`), editable preview text (`#sample`), and
+    `?vec=`/`?sample=`/`?from=editor` continuity in both directions between
+    `variable-finder.html` and `substitutions.html`.
+- **Verified:**
+  - Web TypeScript: `tsc --noEmit` + `tsc --noEmit -p tsconfig.node.json` clean;
+    **344/344** unit tests passed (`2.95s`, including new `stretchKeyword` and
+    `fitOnArc` `fontStretch` propagation tests in `web/smoke/arc-fit.test.ts`).
+  - Rebuilt `web/dist/` (`main-GCQBB3XJ.js`) + wheel (`162,827 bytes`); privacy
+    audit across all **240** `web/dist/` files: **0 hits (PASS)**.
+  - All **6/6** Chromium E2E tests (`variable-finder` including >1,400-option
+    `substitutions.html` search & `?vec=`/`?sample=` round-trip,
+    `font-ux-chromium`, `inline-variable-match`, `found-lines`, `curved-text`,
+    `editable-text`): **PASS** (`1m15s`).
+
+## Automatic proposal fusion & commercial-to-free geometry handoff (`2,145` OFL variable + static families)
+
+- **Promoted variable-grid (`2,728` presets) + static-OFL (`6,410` cuts) geometry matching into automatic proposals & primary search (`web/src/text-editor.ts`):**
+  - Added shared `geometryOflChoices()` with `google-coverage.json` script gating
+    and `variationsForChoice()` axis-preset propagation.
+  - Fused directly into `prepareProposals()` (whenever top FontID hit is
+    commercial/unavailable or `< 3` usable faces load, updating `line.suggestion`
+    to the winning pixel-fitted font and preserving `variations` on proposals)
+    and `findGoogleFonts()` (including full offline/no-ONNX fallback, `< 3`-face
+    commercial shortlist rescue, and `Compare more fonts`).
+- **Fixed commercial-font → free-substitute handoff by live geometry instead of name (`web/src/variable-space.ts`, `web/src/variable-finder.ts`, `web/variable-finder.html`):**
+  - Added IEEE-754 float16 base64url `encodeQueryVector()` / `decodeQueryVector()`
+    (`336` URL-safe chars for 126 descriptors, preserving `NaN`s).
+  - Clicking **Find free variable match** beside any commercial FontID match now
+    passes `&sample=<words>&vec=<336-char float16>` (and adds an inline one-click
+    **Fit free match here** button `[data-fit-free-inline]` right beside each
+    commercial hit).
+  - Upgraded `variable-finder.html` to rank **both** top 12 variable OFL presets
+    (`article.card`) and top 6 static OFL Google Fonts (`article.static-card`,
+    `1,561` families) with live preview and **Use in PLATE**, plus graceful
+    fallback for bare commercial `?font=` URLs without `&vec=` (never 0 results).
+- **Verified:**
+  - Web TypeScript: `tsc --noEmit` + `tsc --noEmit -p tsconfig.node.json` exit 0,
+    **342/342** unit tests passed (`2.96s`).
+  - Python web privacy & deploy tests (`test_web_privacy_property.py` +
+    `test_deploy_workflow.py`): **20/20** passed (`2.72s`).
+  - Rebuilt `web/dist/` (`main-ML3B233B.js`) + wheel (`162,827 bytes`); privacy
+    audit across all **240** `web/dist/` files: **0 hits (PASS)**.
+  - All **6/6** Chromium E2E tests (`variable-finder`, `font-ux-chromium`,
+    `inline-variable-match`, `found-lines`, `curved-text`, `editable-text`):
+    **PASS** (`1m17s`), including live commercial popup `&vec=` + `&sample=`
+    handoff and 12 variable + 6 static OFL cards.
+
+## Database-driven font recognition & substitution upgrades (#1 variable-axis grid, #2 static OFL browser index, #4 kerning valley splitter)
+
+- **#1 Virtual Variable-Axis Grid Index (`2,728` OFL `(family, wght, wdth)` presets across `584` families):**
+  - Added `scripts/build_variable_grid_index.py` sampling up to 5 weights × 3
+    widths (`wght ∈ {default, 300, 400, 600, 750, 900}` × `wdth ∈ {default, 75, 125}`)
+    across all 584 Google Fonts OFL variable fonts (`out/typographic-variable-grid-v1`,
+    built in `10.03s`, 100% OFL, zero Adobe data).
+  - Updated `scripts/export_web_variable_index.py` to place all 584 primary
+    default instances at rows `0..583` followed by `2,144` non-default presets
+    (`584..2727`), backfilling `119` OFL categories (`web/fonts/variable/`,
+    `172.1 KB` JSON + `687.5 KB` float16 = `859.5 KB` raw).
+  - Updated `web/src/variable-space.ts`, `web/src/variable-finder.ts`, and
+    `web/src/text-editor.ts` to deduplicate by family, return the winning
+    `presetAxes`, pre-position `variable-finder.html` sliders, and initialize
+    in-editor `font-variation-settings`. On curved `LANTERN`, initial in-editor
+    match jumped from `Grenze` (`59%` before auto-fit) directly to
+    **`Libre Caslon Condensed` (`"wght" 550.0`) at `69%` initial overlap** (`+10pp`
+    out of the box, 7/7 glyphs measured).
+- **#2 Compact Static Google/OFL Browser Index (`6,410` styles across `1,561` families):**
+  - Added `scripts/export_web_static_ofl_index.py` and `web/src/static-ofl-space.ts`,
+    exporting all catalog-loadable, Latin-clone-deduplicated static Google/OFL
+    cuts with `int8` quantization (`-128` NaN sentinel) to
+    `web/fonts/static-ofl/` (`123.2 KB` JSON + `807.7 KB` int8 = `930.9 KB` raw,
+    100% OFL, zero Adobe data).
+  - Wired into `web/build.ts` and `web/src/text-editor.ts:matchLocalVariableFonts()`
+    so in-editor geometry + live pixel-overlap matching searches **both** `2,728`
+    variable presets (`584` families) and `6,410` static cuts (`1,561` families)
+    — expanding free browser font matching ~11× beyond the 170-row table.
+- **#4 Kerning Valley Splitter (`scripts/rerank_from_atlases.py` & `web/src/crop-descriptors.ts`):**
+  - Added interior vertical-ink valley splitting (`ratio <= 0.65`) when touching
+    kerning pairs (`LA`, `VO`, `TI`, `rn`) leave `len(spans) < expected_chars`.
+  - **264-query true out-of-source benchmark (`out/atlas-rerank-oos-v5-valleys/`):**
+    - `tr=0.00` span extraction: `18px` `89.4% →` **`100.0% (66/66)`**, `36px`
+      `77.3% →` **`97.0% (64/66, +19.7pp)`**.
+    - `tr=0.00` shortlist recall: `72.0% →` **`78.0% (+6.0pp)`** (`36px tr=0.00`
+      `89.4% →` **`93.9%`**, tied with `tr=0.14`); `tr=0.00` Top-1 `30.3% →` **`31.8%`**.
+    - Overall `fused_k60` (`n=264`): Recall `78.0% →` **`81.1% (+3.1pp)`**,
+      Top-1 `32.6% →` **`33.3%`** (`2.44×` over raw FontID `13.6%`), Top-5 **`53.0%`**
+      (`18px` **`24.2% / 43.9% / 68.2%`**, `36px` **`42.4% / 62.1% / 93.9%`**).
+- **Verified:**
+  - Python pytest: **44/44** font/atlas/variable/static-OFL tests (`2.16s`),
+    **48/48** core pipeline + bakeoff + web privacy property tests (`30.95s`),
+    **10/10** deploy workflow tests (`0.17s`).
+  - Web TypeScript: `tsc --noEmit` + `tsc --noEmit -p tsconfig.node.json` exit 0,
+    **341/341** unit tests passed (`2.89s`).
+  - Rebuilt `web/dist/` (`main-3337OWO2.js`) + wheel (`162,827 bytes`); privacy
+    audit scanned all **240** `web/dist/` files: **0 hits (PASS)**.
+  - Chromium E2E tests (`variable-finder`, `font-ux-chromium`,
+    `inline-variable-match`, `found-lines`, `curved-text`, `editable-text`): **PASS**.
+
 ## Kept-run Google Fonts `<link>`, Variable Finder jump & CI-safe commit audit
 
 - **#2 UX polish shipped:**
@@ -4350,3 +4489,216 @@ Spike done-definition: MET (amended by owner decision)
 - Added an opt-in `--align` benchmark mode. It aligns ink columns to the transcription using typical indexed widths and penalties for cuts through ink. It permits punctuation and touching letters, then rejects alignments with high average cost.
 - The [aligned stress report](out/crop-width-rhythm-aligned-v3.json) accepted the two previously skipped crops in all five conditions. Across all 25 crop and condition pairs, selected clean-crop fit was unchanged from the earlier benchmark. Keep the alignment experimental. Punctuation remains absent from candidate rendering and the acceptance threshold needs calibration.
 - Nine focused tests and Ruff passed. The full suite finished with 1,014 passed, 7 skipped, 7 expected failures and the same two existing failures in VLM socket access and shaded-image equivalence. See [the retrieval report](docs/ADAPTIVE-RETRIEVAL.md).
+
+## Held out width retrieval
+
+- Added `scripts/bench_width_holdout.py` and a paired bootstrap summary. The multi-style evaluation used 32 source families and 8,319 candidate styles from 1,900 other families.
+- The combined shortlist retained the exhaustive best fit on 31/32 clean queries and 32/32 at half resolution. Glyph retrieval at equal scoring cost retained 21/32 in both conditions. Mean clean fit improved by 0.0344 and 0.0359 respectively.
+- The [report](out/width-holdout-multistyle-v2.json) uses synthetic atlas crops and approximate spacing. It does not establish results on real logos or editor latency. See [the retrieval report](docs/ADAPTIVE-RETRIEVAL.md) for reproduction.
+- The full suite finished with 1,048 passed, 7 skipped, 7 expected failures and one sandbox VLM socket failure. All four VLM tests passed with local socket access. Focused tests and Ruff passed.
+
+## Equal cost real crop comparison
+
+- Added an equal cost glyph-only comparator to the crop benchmark. Across five real crops, the combined shortlist improved clean-reference fit on Research Force and tied on four. The mean change was +0.0051 for both clean and half-resolution inputs. Research Force scored 0.5938 against 0.5685 at equal cost.
+- The [comparison](out/crop-width-rhythm-equal-cost-v1.json) uses approximate atlas rendering and experimental alignment. The small real sample limits conclusions from the stronger synthetic result. See [the retrieval report](docs/ADAPTIVE-RETRIEVAL.md).
+- The final full suite finished with 1,049 passed, 7 skipped, 7 expected failures and the sandbox VLM socket failure. Ruff and `git diff --check` passed.
+
+## Browser fitter comparison
+
+- Added a reproducible standalone Chromium harness for the editor's text fitter and an exporter for local font files and real crops.
+- On five real crops, combined retrieval won once, lost once and tied three times against equal-cost glyph retrieval. Mean browser-estimated IoU changed by +0.0019. The [results](out/width-browser-fit-v2.json) cover only the top three candidates per method and do not establish an editor-wide improvement.
+- Keep the method experimental. The next useful check is a broader real-crop comparison with a larger browser shortlist and independent visual review. See [the retrieval report](docs/ADAPTIVE-RETRIEVAL.md).
+- Full suite after the browser harness finished with 1,049 passed, 7 skipped, 7 expected failures and one sandbox socket permission failure. All four VLM tests passed when rerun with local socket access. Exporter Ruff, Node syntax and diff checks passed.
+
+## Commons wordmark pilot
+
+- Collected 82 standard Commons thumbnails and selected 51 mostly single-line
+  Latin wordmarks for a local fitting pilot. Original SVG requests were rate
+  limited, so the collection uses standard thumbnails. Source pages, license
+  labels, attribution, restrictions and hashes are recorded in
+  [the pinned manifest](docs/commons-wordmark-pilot-sources.json).
+- The [pilot guide](docs/COMMONS-WORDMARK-PILOT.md) explains rebuilding and
+  limitations. Text labels are proposed from contact-sheet review and remain
+  unverified. No original font identities are asserted.
+- Offline rebuild, focused tests and Ruff passed. The full suite had 1,056 passed,
+  7 skipped, 7 expected failures and one sandbox socket permission failure.
+  All four VLM tests passed with local socket access.
+
+## Commons substitution comparison
+
+- Evaluated 49 of 51 curated wordmarks using the existing atlas shortlist and
+  standalone Chromium fitter. Two accented transcriptions were unsupported.
+- Combined retrieval won 11, tied 30 and lost 8 against equal-cost glyph
+  retrieval. Mean browser-estimated IoU improved from 0.6815 to 0.6922.
+  [Summary](out/commons-wordmark-curated-v1/summary.json) and
+  [previews](out/commons-wordmark-curated-v1/comparisons/) are local.
+- The score is an in-sample proxy and the previews do not reproduce browser
+  placement. Review blinded preferences before integrating. See
+  [pilot guide](docs/COMMONS-WORDMARK-PILOT.md).
+- Full suite finished with 1,056 passed, 8 skipped, 7 expected failures and
+  one sandbox socket permission failure. All four VLM tests passed with local
+  socket access. The preview test passed separately in the FontID environment
+  with fontTools. Ruff and diff checks passed.
+
+## Blinded Commons wordmark review
+
+- Generated the [49-case review packet](out/commons-wordmark-curated-v1/wordmark-review.html)
+  with randomized A/B choices rendered by the browser fitter. Keep its adjacent
+  private key away from reviewers.
+- Added vote export and a summary script that separates identical-candidate
+  controls. Chromium verified navigation, image decoding and disposable vote
+  export. No human votes have been collected.
+- Full suite had 1,057 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed with local socket access.
+  See the [pilot guide](docs/COMMONS-WORDMARK-PILOT.md) for review instructions.
+
+## Wordmark failure diagnostics
+
+- Tested the two accented cases using accent-stripped retrieval and original
+  text in the browser. Both rendered with character coverage checked.
+- On the ten lowest-scoring cases, expanded retrieval improved four browser
+  scores, tied five and lowered one. Manual category restrictions improved
+  four of nine, tied four and lowered one. These are exploratory, in-sample
+  results. [Pilot guide](docs/COMMONS-WORDMARK-PILOT.md) links the reports.
+- Human review remains pending. No editor behavior changed.
+- Full suite finished with 1,057 passed, 8 skipped, 7 expected failures and
+  one sandbox socket permission failure. All four VLM tests passed separately
+  with local socket access.
+
+## Adaptive weak-fit fallback
+
+- Evaluated a baseline-retaining fallback on all 49 browser-tested wordmarks.
+  At threshold 0.60, 12 triggered expansion and 6 improved. Mean estimated
+  IoU rose by 0.00364 across all 49, with 14 additional browser faces.
+- Threshold 0.65 triggered 17 and improved 7, for mean gain 0.00378. These
+  in-sample estimates omit atlas search cost and do not establish preference
+  or latency. [Results](out/commons-wordmark-curated-v1/adaptive-fallback-summary.json)
+  and [guide](docs/COMMONS-WORDMARK-PILOT.md) record the comparison.
+- Keep this experimental until tested on new wordmarks. Editor behavior is
+  unchanged.
+- Full suite finished with 1,058 passed, 8 skipped, 7 expected failures and
+  one sandbox socket permission failure. All four VLM tests passed separately
+  with local socket access. Focused fallback tests and Ruff passed.
+
+## Fresh adaptive fallback validation
+
+- Fixed the threshold at 0.60 before collecting 41 fresh, curated Commons
+  wordmarks. Fifteen triggered and five improved, with 24 additional browser
+  faces. Mean estimated IoU increased from 0.6852 to 0.6958.
+- The paired bootstrap interval for the gain was approximately 0.0011–0.0257.
+  LUISS supplied 62% of the total gain. Without it, mean gain was 0.0042.
+  [Results](out/commons-wordmark-validation-v1/adaptive-fallback-summary.json)
+  and the [pilot guide](docs/COMMONS-WORDMARK-PILOT.md) describe limitations.
+- Human preference and latency remain unmeasured. Editor behavior is unchanged.
+- Full suite had 1,058 passed, 8 skipped, 7 expected failures and one
+  sandbox socket permission failure. The four VLM tests passed separately
+  with local socket access.
+
+## Fallback latency and preference packet
+
+- Measured the standalone editor fitter in Chromium on 41 validation cases.
+  Warm baseline p50/p95 was 111.8/295.4 ms. Incremental fitting on triggered
+  cases was 45.2/182.7 ms. Extra font loading was 7.1/72.3 ms.
+- Research atlas comparison took 87.58 s for 41 baseline cases and 81.18 s
+  for 15 expanded cases. This includes comparison work and I/O, and is not
+  end-to-end editor latency. [Browser timings](out/commons-wordmark-validation-v1/browser-latency.json)
+  and [atlas timings](out/commons-wordmark-validation-v1/atlas-latency.json)
+  record the scope.
+- Prepared a [blinded fallback review](out/commons-wordmark-validation-v1/fallback-review.html)
+  for the 15 triggered cases. No human votes have been collected. The editor
+  remains unchanged pending preference and performance work.
+- Full suite finished with 1,059 passed, 8 skipped, 7 expected failures and
+  one sandbox socket permission failure. All four VLM tests passed separately
+  with local socket access. Focused tests, Ruff and Node syntax checks passed.
+
+## Quality-first native search
+
+- Searched 8,655 indexed styles across six difficult real wordmarks using
+  native shaping, rasterization and a five-value tracking grid. Forty
+  instance/query combinations failed to render.
+- Browser fitting of 30 diverse native finalists per wordmark improved five
+  scores and tied one against the prior winners. Mean estimated gain was
+  +0.0384 on these selected cases. Continuous axis tuning won one, tied four
+  and lost one. [Results](out/commons-wordmark-validation-v1/native-browser-results.json)
+  and [axis comparison](out/commons-wordmark-validation-v1/axis-browser-summary.json)
+  remain exploratory.
+- Visual inspection found Campagnolo's prior script more plausible despite
+  the native winner's higher score. [Blinded comparison](out/commons-wordmark-validation-v1/native-review.html)
+  awaits independent votes. The editor remains unchanged.
+- Full suite had 1,062 passed, 8 skipped, 7 expected failures and one
+  sandbox socket permission failure. All four VLM tests passed separately.
+  Focused native search and batch tests and the browser smoke run passed.
+
+## Full native quality search
+
+- Extended native search to all 41 validation wordmarks and 8,655 indexed
+  styles. The five-value tracking grid had 232 failed instance/query renders
+  and no missing font paths.
+- Chromium found 32 higher scores, 8 ties and 1 lower score versus prior
+  winners. Mean score rose from 0.6958 to 0.7410. Retaining the prior winner
+  when better gives +0.0454 mean gain. [Results](out/commons-wordmark-validation-v1/native-all-summary.json)
+  and [blinded review](out/commons-wordmark-validation-v1/native-all-review.html)
+  are local.
+- Visual inspection found custom and multitone failures, including an
+  inaccurate ecopetrol transcription. Scores are in-sample and human
+  preference remains unmeasured. The editor is unchanged.
+- Full suite had 1,062 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately.
+
+## Mixed-run pilot
+
+- Compared whole and manually split lettering on two multitone or multiweight
+  marks. A common monochrome control and corrected mixed-case transcription
+  gave IoU 0.755 → 0.812 for ecoPeTROL and 0.621 → 0.771 for MOTOROLA XOOM.
+- The raw two-tone image exposed a failure to include lighter ink. Splitting
+  uses manually supplied boxes and adds fitting freedom. Results are exploratory.
+  [Comparison sheet](out/commons-multirun-pilot-v1/final-comparison-sheet.png)
+  and [guide](docs/COMMONS-WORDMARK-PILOT.md) record the control and limitations.
+- Editor behavior remains unchanged.
+- Full suite had 1,062 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately. The new
+  browser comparison ran successfully and passed Node syntax checks.
+
+## Automatic boundary suggestions
+
+- Added a research detector using RGB, tone and approximate stroke evidence.
+  It found 3/4 manually inspected real boundaries with 0/22 selected uniform
+  controls split. These examples were used during development.
+- On separate synthetic font files it localized 40/40 tone, 18/40 weight and
+  20/40 font changes, with 2/40 uniform false splits and four misplaced weight
+  boundaries. This is clean synthetic evidence only. [Pilot guide](docs/WORDMARK-BOUNDARY-PILOT.md)
+  and [real results](out/commons-multirun-pilot-v1/boundary-evaluation.json)
+  describe reproduction and limitations. Keep boundaries optional for review.
+- Full suite had 1,066 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately with local
+  socket permission. The editor remains unchanged.
+
+## Additional real boundary review
+
+- Reviewed 66 previously collected images without consulting detector outputs
+  for these cases. Two clear treatment changes, 55 uniform and nine ambiguous
+  were recorded. The detector missed both clear changes and split none of the
+  uniform marks. This is single-reviewer evidence from a previously used
+  corpus, and does not establish external accuracy.
+- [Frozen annotations](docs/wordmark-boundary-review-v1.json),
+  [review page](out/wordmark-boundary-reviewed-v1.html) and
+  [results](out/wordmark-boundary-reviewed-v1.json) allow inspection.
+  Keep the editor unchanged pending independent annotation of more changes.
+- Full suite had 1,069 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately with local
+  socket permission. Focused tests and Ruff passed.
+
+## Texture and stroke boundary experiment
+
+- Added experimental texture and ridge-width proposals alongside the unchanged
+  original detector. Both newly reviewed changes were localized, with one false
+  split among 55 uniform marks. [Visual inspection](out/wordmark-boundary-experiment-review.png)
+  shows the two successes and the Mercedes Benz false split.
+- On the previously examined synthetic font set, combined localization was
+  106/120 versus 78/120 for the original, with four wrong locations and 2/40
+  uniform false splits for both. These are development results, not independent
+  validation. [Results](out/wordmark-boundary-experiment-v1.json) and
+  [method](docs/WORDMARK-BOUNDARY-PILOT.md) record the comparison.
+- Editor behavior remains unchanged. Full suite had 1,072 passed, 8 skipped,
+  7 expected failures and one sandbox socket permission failure. All four
+  VLM tests passed separately with local socket permission. Ruff passed.
