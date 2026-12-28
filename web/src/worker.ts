@@ -130,6 +130,7 @@ interface PlateWebModule {
     data: unknown,
     filename: string,
     overrides: unknown,
+    sourceIsJpeg?: boolean,
   ) => PyResultProxy;
 }
 
@@ -225,6 +226,58 @@ export function isRecoverable(message: string): boolean {
 function release(value: unknown): void {
   const proxy = value as Partial<PyDisposable> | null | undefined;
   if (proxy && typeof proxy.destroy === "function") proxy.destroy();
+}
+
+/** True when `bytes` starts with a JPEG SOI marker and `filename` has a `.jpg`/`.jpeg` suffix. */
+function isBrowserDecodableJpeg(bytes: Uint8Array, filename: string): boolean {
+  return (
+    typeof createImageBitmap === "function" &&
+    typeof OffscreenCanvas === "function" &&
+    /\.(jpe?g)$/i.test(filename) &&
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  );
+}
+
+/**
+ * Decode JPEG inputs using the browser's native `libjpeg-turbo` (`createImageBitmap` +
+ * `OffscreenCanvas`, `colorSpaceConversion: "none"`, `imageOrientation: "from-image"`)
+ * into lossless PNG bytes before handing them to Pyodide.
+ *
+ * Pyodide's Pillow links against IJG `libjpeg` 9, whose IDCT/upsampling differs by up to
+ * 49–80 RGB levels on chroma edges from CPython's `libjpeg-turbo`. The browser's own
+ * `libjpeg-turbo` matches CPython `libjpeg-turbo` bit-for-bit (`max diff = 0`), restoring
+ * byte-identical SVG output between browser and CLI. Corrupt/unreadable JPEGs fall back
+ * to the raw bytes so Python's `ImageLoadError` surfaces unchanged.
+ */
+async function predecodeJpegWithBrowser(
+  imageBytes: Uint8Array,
+): Promise<{ bytes: Uint8Array; predecodedJpeg: boolean }> {
+  try {
+    const blob = new Blob([imageBytes.slice()], { type: "image/jpeg" });
+    const bmp = await createImageBitmap(blob, {
+      colorSpaceConversion: "none",
+      premultiplyAlpha: "none",
+      imageOrientation: "from-image",
+    });
+    try {
+      const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return { bytes: imageBytes, predecodedJpeg: false };
+      ctx.drawImage(bmp, 0, 0);
+      const pngBlob = await canvas.convertToBlob({ type: "image/png" });
+      return {
+        bytes: new Uint8Array(await pngBlob.arrayBuffer()),
+        predecodedJpeg: true,
+      };
+    } finally {
+      bmp.close();
+    }
+  } catch {
+    return { bytes: imageBytes, predecodedJpeg: false };
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -449,9 +502,12 @@ export function createWorkerHandlers(deps: {
     let overrides: unknown;
     let resultProxy: PyResultProxy | undefined;
     try {
+      const prepared = isBrowserDecodableJpeg(request.imageBytes, request.filename)
+        ? await predecodeJpegWithBrowser(request.imageBytes)
+        : { bytes: request.imageBytes, predecodedJpeg: false };
       // A JS Uint8Array crosses into Python as a JsProxy, which is not bytes-like;
       // copy it into real Python bytes (the glue's documented input type).
-      data = rt.toBytes(request.imageBytes);
+      data = rt.toBytes(prepared.bytes);
       // overrides must cross as a Python-friendly mapping; pass the plain config
       // object (Pyodide converts a JS object to a dict). Keys are the UI lever
       // names the glue's build_config maps onto Config fields.
@@ -462,7 +518,9 @@ export function createWorkerHandlers(deps: {
       // exposes no mid-pipeline hooks), so this marker fires before the call.
       emitProgress("segment", PIPELINE_STAGES[0]!.pct, id);
 
-      resultProxy = rt.plateWeb.convert_bytes(data, request.filename, overrides);
+      resultProxy = prepared.predecodedJpeg
+        ? rt.plateWeb.convert_bytes(data, request.filename, overrides, true)
+        : rt.plateWeb.convert_bytes(data, request.filename, overrides);
       // Convert the returned Python dict to a plain JS object (structured-clonable).
       const result = resultProxy.toJs({ dict_converter: Object.fromEntries }) as ConvertResult;
 

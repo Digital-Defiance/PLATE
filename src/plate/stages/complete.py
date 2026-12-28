@@ -45,6 +45,13 @@ class Completion:
     extra_px: int
 
 
+def _dilate_square(mask: np.ndarray, iterations: int) -> np.ndarray:
+    """Square binary dilation with zero padding, matching the SciPy operation."""
+    return cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8),
+                      iterations=iterations, borderType=cv2.BORDER_CONSTANT,
+                      borderValue=0).astype(bool)
+
+
 def _paste(m: Mask, shape, origin):
     ox, oy = origin
     out = np.zeros(shape, bool)
@@ -414,7 +421,14 @@ def _outlines(mask: np.ndarray) -> list[np.ndarray]:
     """All external outlines, keeping component boundaries separate."""
     # find_contours orients foreground outlines positively and hole boundaries
     # negatively. Filtering by winding avoids a hole-fill pass for every neighbour.
-    return [resample_closed(c, 1.0) for c in contours_xy(mask) if len(c) >= 12 and poly_area(c) > 0]
+    # Trace only the occupied rectangle. contours_xy pads its input, so even
+    # contours touching the crop edge retain the same half-pixel coordinates.
+    x, y, w, h = cv2.boundingRect(mask.astype(np.uint8))
+    if not w or not h:
+        return []
+    contours = contours_xy(mask[y:y+h, x:x+w])
+    shifted = [c + [x, y] for c in contours]
+    return [resample_closed(c, 1.0) for c in shifted if len(c) >= 12 and poly_area(c) > 0]
 
 
 def _component_junctions(contours, near, frame):
@@ -440,7 +454,7 @@ def occludes(mask: Mask, cover: Mask, canvas: tuple[int, int]) -> bool:
         p = np.vstack(contours)
         x = np.clip(np.round(p[:, 0]).astype(int), 0, x1-x0-1)
         y = np.clip(np.round(p[:, 1]).astype(int), 0, y1-y0-1)
-        near = ndi.binary_dilation(neighbour, structure=np.ones((3, 3), bool), iterations=2)
+        near = _dilate_square(neighbour, 2)
         frame = ((p[:, 0]+x0 <= -.4) | (p[:, 1]+y0 <= -.4)
                  | (p[:, 0]+x0 >= canvas[1]-.6) | (p[:, 1]+y0 >= canvas[0]-.6))
         return _component_junctions(contours, near[y, x], frame)
@@ -479,8 +493,7 @@ def try_complete(R: Shape, C: list[Shape], H: int, W: int, cfg: Config) -> Compl
     frame = (gx <= -0.4) | (gy <= -0.4) | (gx >= W - 0.6) | (gy >= H - 0.6)
 
     # which neighbours really hide part of R? Compare outline flow at each shared junction.
-    se = np.ones((3, 3), bool)
-    Rn = ndi.binary_dilation(Rm, structure=se, iterations=2)
+    Rn = _dilate_square(Rm, 2)
     real = []
     for c in C:
         Om = _paste(c.sil, shp, origin)
@@ -492,7 +505,7 @@ def try_complete(R: Shape, C: list[Shape], H: int, W: int, cfg: Config) -> Compl
               ((oc[:, 0] + x0) >= W - 0.6) | ((oc[:, 1] + y0) >= H - 0.6)
         oxi = np.clip(np.round(oc[:, 0]).astype(int), 0, shp[1] - 1)
         oyi = np.clip(np.round(oc[:, 1]).astype(int), 0, shp[0] - 1)
-        On = ndi.binary_dilation(Om, structure=se, iterations=2)
+        On = _dilate_square(Om, 2)
         jR = _component_junctions(contours, On[yi, xi], frame)
         jO = _component_junctions(outlines, Rn[oyi, oxi], ofr)
         if _occludes(jR, jO) >= 15.0:
@@ -505,7 +518,7 @@ def try_complete(R: Shape, C: list[Shape], H: int, W: int, cfg: Config) -> Compl
     for c in C:
         Cm |= _paste(c.sil, shp, origin)
         Cv |= _paste(c.vis, shp, origin)
-    near = ndi.binary_dilation(Cm, structure=se, iterations=2)
+    near = _dilate_square(Cm, 2)
     cls = np.where(frame, 1, np.where(near[yi, xi], 2, 0))
     n_occl, n_free = int((cls == 2).sum()), int((cls == 0).sum())
     if n_occl < 4 or n_free < max(10, 0.2 * len(cont)):
@@ -527,8 +540,8 @@ def try_complete(R: Shape, C: list[Shape], H: int, W: int, cfg: Config) -> Compl
         covM = Cm if cover_m is None else cover_m
         covV = Cv if cover_v is None else cover_v
         if cover_pad > 0:
-            covM = ndi.binary_dilation(covM, structure=se, iterations=cover_pad)
-            covV = ndi.binary_dilation(covV, structure=se, iterations=cover_pad)
+            covM = _dilate_square(covM, cover_pad)
+            covV = _dilate_square(covV, cover_pad)
         # Check the actual fitted model before restoring small raster residuals.
         # Once unioned with Rm, containment is tautological; accepting such a fit
         # could emit a primitive that drops a substantial part of the observation.

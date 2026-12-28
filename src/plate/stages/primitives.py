@@ -11,7 +11,7 @@ import numpy as np
 
 from ..config import Config
 from ..geometry import (Prim, contours_xy, fit_circle, fit_ellipse, fit_rect, mean_deviation,
-                        outer_contour, prim_polygon, raster_prim)
+                        prim_polygon, raster_prim)
 from ..masks import Mask
 
 

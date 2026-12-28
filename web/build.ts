@@ -114,10 +114,12 @@ async function main(): Promise<void> {
   const html = await fs.readFile(path.join(WEB_DIR, "index.html"), "utf8");
   await fs.writeFile(path.join(OUT_DIR, "index.html"), injectMainBundle(html, bundles.mainFile));
 
-  // A same-origin sample makes the product usable before a visitor brings a file.
+  // Same-origin synthetic examples make the product usable before a visitor brings a file.
   await fs.mkdir(path.join(OUT_DIR, "examples"), { recursive: true });
-  await fs.copyFile(path.join(WEB_DIR, "..", "samples", "badge.png"),
-    path.join(OUT_DIR, "examples", "badge.png"));
+  for (const name of ["badge.png", "shaded.png", "overlap.png", "noisy_badge.png"]) {
+    await fs.copyFile(path.join(WEB_DIR, "..", "samples", name),
+      path.join(OUT_DIR, "examples", name));
+  }
 
   // OCR is loaded only when requested and served entirely from this origin.
   const modules = path.join(WEB_DIR, "node_modules");

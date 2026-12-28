@@ -153,9 +153,9 @@ def _is_jpeg(path: Path | str) -> bool:
         return False
 
 
-def load_image(path: Path | str, cfg: Config) -> Loaded:
+def load_image(path: Path | str, cfg: Config, *, source_is_jpeg: bool | None = None) -> Loaded:
     im = open_rgba(path)
-    jpeg = _is_jpeg(path)
+    jpeg = _is_jpeg(path) if source_is_jpeg is None else bool(source_is_jpeg)
     w, h = im.size
     scale = 1.0
     longest = max(w, h)

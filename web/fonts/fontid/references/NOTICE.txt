@@ -1,0 +1,10 @@
+Script reference embeddings for PLATE FontID
+
+Generated from locally supplied Google Fonts files. sources.json records the
+source path, SHA-256, and embedded copyright and license metadata for each
+contributing face. Source font files are not included here. Font designs and
+font software retain their respective licenses. Source project
+https://github.com/google/fonts
+
+The manifest identifies the exact FontID encoder and index used to generate
+these vectors. Each group contains two reference words per upright face.

@@ -64,9 +64,83 @@ def _build_palette(px: np.ndarray, cfg: Config) -> np.ndarray:
     data = _lab(sample.reshape(-1, 1, 3)).reshape(-1, 3).astype(np.float32)
     crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5)
     cv2.setRNGSeed(0)
-    _, _, centers = cv2.kmeans(data, cfg.max_colors, None, crit, 3, cv2.KMEANS_PP_CENTERS)
+    _, labels, centers = cv2.kmeans(data, cfg.max_colors, None, crit, 3, cv2.KMEANS_PP_CENTERS)
+    centers = _preserve_chromatic_accents(data, labels.ravel(), centers, cfg.max_colors)
     rgb = cv2.cvtColor(centers.reshape(-1, 1, 3).astype(np.float32), cv2.COLOR_LAB2RGB).reshape(-1, 3)
     return np.clip(np.round(rgb * 255), 0, 255).astype(np.uint8)
+
+
+def _preserve_chromatic_accents(
+    data: np.ndarray,
+    labels: np.ndarray,
+    centers: np.ndarray,
+    max_colors: int,
+    *,
+    max_swaps: int = 2,
+    min_chroma: float = 35.0,
+    min_dist: float = 24.0,
+) -> np.ndarray:
+    """Protect small vivid chromatic accents from being starved by large neutral k-means clusters.
+
+    Only runs on the photo-like k-means branch (never flat-palette art). Up to ``max_swaps``
+    times, if a compact high-chroma sample (``C* >= min_chroma``) lies farther than ``min_dist``
+    (Lab dE) from every center, replace the most redundant low-chroma center with that vivid
+    accent's median Lab colour while keeping ``len(centers) == max_colors``.
+    """
+    if max_colors < 4 or len(data) < 200 or len(centers) < 4:
+        return centers
+    out = centers.astype(np.float32, copy=True)
+    # In OpenCV float32 Lab: L in [0, 100], a and b in [-127, 127].
+    chroma = np.hypot(data[:, 1], data[:, 2])
+    vivid = chroma >= min_chroma
+    if vivid.sum() < max(32, int(0.002 * len(data))):
+        return out
+    need = max(32, int(0.002 * len(data)))
+
+    for _ in range(max_swaps):
+        dists, _ = cKDTree(out).query(data)
+        far = vivid & (dists > min_dist)
+        if far.sum() < need:
+            break
+        rest = data[far]
+        bins = np.floor(rest / 12.0).astype(np.int32)
+        _, inverse, counts = np.unique(bins, axis=0, return_inverse=True, return_counts=True)
+        inverse = inverse.ravel()
+        best_center = None
+        for k in np.argsort(-counts)[:6]:
+            seed = np.median(rest[inverse == k], axis=0)
+            near = np.linalg.norm(rest - seed, axis=1) <= 18.0
+            if near.sum() >= need:
+                best_center = np.median(rest[near], axis=0).astype(np.float32)
+                break
+        if best_center is None:
+            break
+
+        # Find the most redundant pair of existing centers (smallest pairwise Lab distance),
+        # and prefer evicting the smaller/lower-chroma member of that pair.
+        k_n = len(out)
+        pair_dists = []
+        for i in range(k_n):
+            for j in range(i + 1, k_n):
+                pair_dists.append((float(np.linalg.norm(out[i] - out[j])), i, j))
+        pair_dists.sort()
+        min_pair_de, ia, ib = pair_dists[0]
+        ca = float(np.hypot(out[ia, 1], out[ia, 2]))
+        cb = float(np.hypot(out[ib, 1], out[ib, 2]))
+        # Only displace a truly redundant/low-chroma pair; never evict a distinct saturated swatch.
+        if min(ca, cb) > 22.0 and min_pair_de > 18.0:
+            break
+        na = int((labels == ia).sum())
+        nb = int((labels == ib).sum())
+        # Never evict the single largest background cluster.
+        if na == max(na, nb) and na > 0.35 * len(data):
+            victim = ib
+        elif nb > 0.35 * len(data):
+            victim = ia
+        else:
+            victim = ia if (ca, na) <= (cb, nb) else ib
+        out[victim] = best_center
+    return out
 
 
 def _recover_scattered(pal: np.ndarray, px: np.ndarray, cfg: Config) -> np.ndarray:

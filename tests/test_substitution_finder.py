@@ -1,5 +1,7 @@
 from PIL import Image, ImageDraw
+import pytest
 
+pytest.importorskip("pyarrow")
 from scripts.build_substitution_finder import preview_pair
 
 

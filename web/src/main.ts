@@ -129,7 +129,7 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   if (settingsHost) settingsHost.appendChild(settings.element);
 
   // Result view + download control.
-  const preview = new Preview({ document: doc });
+  let syncEditorSvg: ((svg: string) => void) | null = null;
   // A real `Document` provides everything DownloadControl's `DocumentLike`
   // needs (getElementById / createElement("a") / body); the interface is
   // narrower by design, so bridge it explicitly.
@@ -139,6 +139,16 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   // Download PNG sits beside Download SVG; live text keeps the fonts chosen in the editor.
   let fontSources = (): FontSources => ({ uploaded: null, google: new Set() });
   const png = new PngDownload(doc, () => fontSources());
+  const preview = new Preview({
+    document: doc,
+    onSvgChange: (svg) => {
+      if (!lastResult) return;
+      lastResult = { ...lastResult, svg };
+      download.setResult(lastResult, resultFilename);
+      png.setResult(lastResult, resultFilename);
+      syncEditorSvg?.(svg);
+    },
+  });
   // View-only background behind the previews, for judging transparent artwork.
   const disposeBackdrop = setupBackdrop(doc);
 
@@ -158,6 +168,15 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   let intakeRevision = 0;
   let longRunTimer: ReturnType<typeof setTimeout> | undefined;
   const resultPanel = doc.getElementById("result");
+  const mainEl = typeof doc.querySelector === "function" ? doc.querySelector("main") : null;
+  const setCompactWelcome = (compact: boolean): void => {
+    if (mainEl) mainEl.setAttribute("data-compact", compact ? "true" : "false");
+  };
+  try {
+    if (doc.defaultView?.localStorage?.getItem("plate-has-converted") === "1") {
+      setCompactWelcome(true);
+    }
+  } catch { /* Storage may be disabled. */ }
   const previewStatus = doc.getElementById("preview-status");
   const editorHost = doc.getElementById("text-editor");
   let resultFilename = "";
@@ -171,7 +190,10 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       ? "Text edits are ready to download. Undo the text edits to adjust conversion settings."
       : "Preview ready. Download your layered SVG, or adjust the settings to update it.";
   }) : null;
-  if (editor) fontSources = () => editor.fontSources();
+  if (editor) {
+    fontSources = () => editor.fontSources();
+    syncEditorSvg = (svg) => editor.syncArtworkSvg(svg);
+  }
 
   /* -- progress bar (driven by the worker's staged events) ----------------- */
   const setProgress = (stage: ProgressUpdate["stage"], pct: number): void => {
@@ -218,6 +240,8 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
     onResult: (result, source) => {
       lastResult = result;
       resultFilename = source.filename;
+      setCompactWelcome(true);
+      try { doc.defaultView?.localStorage?.setItem("plate-has-converted", "1"); } catch { /* ignore */ }
       preview.render(result, { imageBytes: source.imageBytes, filename: source.filename });
       editor?.reset(result);
       download.setResult(result, source.filename);
@@ -279,27 +303,39 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   };
 
   const exampleButton = doc.getElementById("try-example") as HTMLButtonElement | null;
-  const onExample = async (): Promise<void> => {
+  const galleryButtons = typeof doc.querySelectorAll === "function"
+    ? Array.from(doc.querySelectorAll<HTMLButtonElement>("[data-example]"))
+    : [];
+  const loadExample = async (name: string, button?: HTMLButtonElement | null): Promise<void> => {
+    const safeName = /^[a-z0-9_.-]+\.(png|jpe?g)$/i.test(name) ? name : "badge.png";
     const revision = ++intakeRevision;
-    if (exampleButton) exampleButton.disabled = true;
+    if (button) button.disabled = true;
     try {
-      const response = await fetch(new URL("./examples/badge.png", import.meta.url));
+      const response = await fetch(new URL(`./examples/${safeName}`, import.meta.url));
       if (!response.ok) throw new Error("The example could not be loaded. Please choose your own image.");
       const blob = await response.blob();
-      if (!disposed && revision === intakeRevision) await handleFile(new File([blob], "example-badge.png", { type: "image/png" }), revision);
+      const mime = /\.jpe?g$/i.test(safeName) ? "image/jpeg" : "image/png";
+      if (!disposed && revision === intakeRevision) {
+        await handleFile(new File([blob], `example-${safeName}`, { type: mime }), revision);
+      }
     } catch (err) {
       if (!disposed && revision === intakeRevision) renderClientError(new PlateClientError(err instanceof Error ? err.message : String(err),
         { recoverable: true }), { document: doc, container: messages.container });
     } finally {
-      if (exampleButton && !disposed) exampleButton.disabled = false;
+      if (button && !disposed) button.disabled = false;
     }
   };
-  const onExampleClick = (): void => { void onExample(); };
+  const onExampleClick = (): void => { void loadExample("badge.png", exampleButton); };
+  const galleryHandlers = galleryButtons.map((btn) => {
+    const handler = (): void => { void loadExample(btn.getAttribute("data-example") ?? "badge.png", btn); };
+    return { btn, handler };
+  });
 
   // A hard platform miss leaves intake disabled (the notice already shows why).
   if (platform.supported) {
     chooseImageButton?.addEventListener("click", onClick);
     exampleButton?.addEventListener("click", onExampleClick);
+    for (const { btn, handler } of galleryHandlers) btn.addEventListener("click", handler);
     dropZone.addEventListener("drop", onDrop as EventListener);
     dropZone.addEventListener("dragover", onDragOver as EventListener);
     dropZone.addEventListener("dragleave", onDragLeave as EventListener);
@@ -337,6 +373,7 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       dropZone.removeEventListener("keydown", onKeydown as EventListener);
       fileInput.removeEventListener("change", onFileChange);
       exampleButton?.removeEventListener("click", onExampleClick);
+      for (const { btn, handler } of galleryHandlers) btn.removeEventListener("click", handler);
       chooseImageButton?.removeEventListener("click", onClick);
       preview.dispose();
       editor?.dispose();

@@ -446,9 +446,14 @@
       #source-preview .text-overlay { position: absolute; max-width: none; max-height: none; pointer-events: none; }
       #svg-preview [data-text-selected] { filter: drop-shadow(0 0 2px #56c2ff) drop-shadow(0 0 2px #56c2ff); }
       #svg-preview [data-layer-highlight="true"] { filter: drop-shadow(0 0 3px #f59e0b) drop-shadow(0 0 1px #f59e0b); }
+      #svg-preview svg :where(path, rect, circle, ellipse, polygon, polyline, line) { cursor: pointer; }
       .layer-controls { display: inline-flex; align-items: center; gap: .3rem; margin-left: .4rem; }
-      .layer-toggle { border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; font-size: .75rem; padding: .05rem .3rem; line-height: 1.2; }
+      .layer-toggle, .layer-delete { border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; font-size: .75rem; padding: .05rem .3rem; line-height: 1.2; }
       .layer-toggle[aria-pressed="false"] { opacity: .45; }
+      .layer-delete[aria-pressed="true"] { border-color: var(--accent-strong); color: var(--accent); }
+      .layer-item[data-layer-deleted="true"] > .layer-name,
+      .layer-item[data-layer-deleted="true"] > .layer-group > .layer-summary > .layer-name { text-decoration: line-through; opacity: .5; }
+      .layer-item[data-layer-selected="true"] { outline: 1px solid #f59e0b; border-radius: 6px; background: rgba(245, 158, 11, 0.08); }
       .layer-color { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; background: none; cursor: pointer; }
       .preview-zoom { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; }
       .preview-zoom button { border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); color: inherit; cursor: pointer; font-size: .78rem; padding: .2rem .5rem; }
@@ -617,6 +622,14 @@
 
       /* First visit: explain the result before asking for a source file. */
       .welcome { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 2rem; align-items: center; padding: 1rem 0; }
+      main[data-compact="true"] .welcome { grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; padding: .35rem 0; align-items: center; }
+      main[data-compact="true"] .welcome > div { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+      main[data-compact="true"] .welcome h1 { font-size: 1.25rem; margin: 0; max-width: none; }
+      main[data-compact="true"] .welcome .eyebrow,
+      main[data-compact="true"] .welcome .welcome-copy,
+      main[data-compact="true"] .sample-card,
+      main[data-compact="true"] .welcome-steps,
+      main[data-compact="true"] .svg-help { display: none; }
       .eyebrow { color: #8be0c4; font-size: .8rem; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
       .welcome h1 { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.12; letter-spacing: -.035em; margin: .75rem 0 1rem; max-width: 18ch; }
       .welcome-copy { color: var(--muted); max-width: 64ch; font-size: 1rem; }
@@ -625,6 +638,14 @@
       .sample-card img { width: 132px; height: 132px; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto .8rem; }
       .sample-card p { font-size: .8rem; color: var(--muted); margin: .6rem 0 0; }
       .sample-card button { width: 100%; }
+      .example-gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin-top: .25rem; }
+      .example-tile { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: .55rem; align-items: center; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .65rem; color: var(--text); }
+      .example-tile:hover { border-color: #8be0c4; }
+      .example-tile img { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; background: var(--panel-2); }
+      .example-tile strong { display: block; font-size: .84rem; line-height: 1.2; }
+      .example-tile span { display: block; font-size: .74rem; color: var(--muted); line-height: 1.25; }
+      main[data-compact="true"] .example-gallery { display: none; }
+      @media (max-width: 820px) { .example-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       .choose-image { background: #8be0c4; border: 1px solid #8be0c4; color: #0e2520; font-weight: 650; border-radius: 8px; padding: .7rem 1.1rem; }
       .welcome-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
       .welcome-steps li { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
@@ -710,6 +731,24 @@
         <li><strong>2. Preview and refine</strong><span>Compare your image and the vector result. Pick a preset; settings update the preview.</span></li>
         <li><strong>3. Download your SVG</strong><span>Get scalable vector objects and named layers, ready to edit. No payment or account needed.</span></li>
       </ol>
+      <div class="example-gallery" aria-label="One-click example images">
+        <button type="button" class="example-tile" data-example="badge.png">
+          <img src="./examples/badge.png" alt="Flat badge example" width="44" height="44" />
+          <span><strong>Flat badge</strong><span>Primitive snapping</span></span>
+        </button>
+        <button type="button" class="example-tile" data-example="shaded.png">
+          <img src="./examples/shaded.png" alt="Shaded gradient example" width="44" height="44" />
+          <span><strong>Shaded sphere</strong><span>Gradient recovery</span></span>
+        </button>
+        <button type="button" class="example-tile" data-example="overlap.png">
+          <img src="./examples/overlap.png" alt="Overlapping shapes example" width="44" height="44" />
+          <span><strong>Overlap</strong><span>Hidden completion</span></span>
+        </button>
+        <button type="button" class="example-tile" data-example="noisy_badge.png">
+          <img src="./examples/noisy_badge.png" alt="Noisy badge example" width="44" height="44" />
+          <span><strong>Noisy badge</strong><span>Auto denoise</span></span>
+        </button>
+      </div>
       <details class="svg-help">
         <summary>What is an SVG, and what can I edit?</summary>
         <p>An SVG is a vector image made of shapes and paths. You can resize it without pixelation and edit its parts in a vector editor. PLATE works best on flat artwork. Photos and very small details can need cleanup. Lettering becomes paths, not editable font text, and objects that share a color may remain joined.</p>
@@ -920,6 +959,7 @@
             <button class="apply-text" type="button" data-text="apply" disabled>Keep this line</button>
             <div class="text-row">
               <span data-text-count>0 outlines selected</span>
+              <button type="button" data-text="select-all-outlines" disabled>Select all shapes in box</button>
               <button type="button" data-text="fit" disabled>Fit to original</button>
               <button type="button" data-text="undo" disabled>Undo text edit</button>
             </div>

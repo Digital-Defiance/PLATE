@@ -7,11 +7,17 @@ from mock_vlm import serve
 
 def test_vlm_names_and_groups(samples, tmp_path, monkeypatch):
     monkeypatch.setattr(vlm, "CACHE_DIR", tmp_path / "cache")
+    requests = []
 
     def reply(text):
+        requests.append(text)
         if "Group shapes" in text:
             ids = [int(i) for i in __import__("re").findall(r'"id": (\d+)', text)][:2]
             return json.dumps({"groups": [{"name": "Test Group", "members": ids}]})
+        if "IDs in this sheet:" in text:
+            ids_json = text.split("IDs in this sheet:", 1)[1].splitlines()[0].strip()
+            ids = json.loads(ids_json)
+            return "```json\n" + json.dumps({str(i): f"mock thing {i}" for i in ids}) + "\n```"
         return '```json\n{"name": "mock thing"}\n```'
 
     srv, url = serve(reply)
@@ -20,6 +26,8 @@ def test_vlm_names_and_groups(samples, tmp_path, monkeypatch):
     finally:
         srv.shutdown()
     assert "Mock Thing" in r.svg and 'data-name="Test Group"' in r.svg
+    # Batched contact-sheet naming uses 1 request for all shapes on face.png + 1 grouping request.
+    assert len(requests) <= 2, f"expected <=2 batched VLM requests, got {len(requests)}"
 
 
 def test_vlm_unreachable_falls_back(samples):

@@ -1,0 +1,125 @@
+# CI — run web typecheck/unit/build + web/dist privacy audit and Python pytest
+# on pushes to main and pull requests.
+#
+# Tool pins mirror `.github/workflows/deploy-web.yml` so test and deploy
+# environments never drift.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.22.2"
+  PYTHON_VERSION: "3.12"
+  UV_VERSION: "0.9.9"
+
+jobs:
+  web:
+    name: Web typecheck, tests, and privacy audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck web client and node scripts
+        working-directory: web
+        run: |
+          ./node_modules/.bin/tsc --noEmit
+          ./node_modules/.bin/tsc --noEmit -p tsconfig.node.json
+
+      - name: Run web unit tests
+        working-directory: web
+        run: ./node_modules/.bin/tsx --test smoke/*.test.ts spike/*.test.ts
+
+      - name: Bundle the web shell
+        working-directory: web
+        run: npm run build
+
+      - name: Audit web/dist for private paths and commercial-only strings
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+
+          dist = pathlib.Path("web/dist")
+          assert (dist / "index.html").is_file(), "missing web/dist/index.html"
+          banned = [
+              b"/Volumes/",
+              b"/Users/",
+              b"adobe-screenshot",
+              b"plate-fontid",
+              b"adobe_to_ofl",
+          ]
+          bad = []
+          for path in sorted(dist.rglob("*")):
+              if not path.is_file():
+                  continue
+              data = path.read_bytes()
+              for needle in banned:
+                  if needle in data:
+                      bad.append((str(path), needle.decode("utf-8", "replace")))
+          if bad:
+              print("Privacy audit failed — forbidden bytes in web/dist:", bad, file=sys.stderr)
+              sys.exit(1)
+          print(f"Privacy audit passed across {sum(1 for p in dist.rglob('*') if p.is_file())} built files.")
+          PY
+
+  python:
+    name: Python engine and property tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install native Cairo library for SVG render tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libcairo2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install PLATE with dev and render dependencies
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python -e ".[dev,render]" pyarrow
+
+      - name: Run ruff lint check
+        run: .venv/bin/ruff check --exclude src/plate/stages/order.py src/plate/ tests/test_cache_and_watch.py tests/test_ci_workflow.py
+
+      - name: Run pytest suite
+        run: .venv/bin/python -m pytest -q

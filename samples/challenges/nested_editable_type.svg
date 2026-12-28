@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+  <g id="base"><rect id="background" width="240" height="120" fill="#f2dfaa"/></g>
+  <g id="composition">
+    <circle id="disc" cx="108" cy="60" r="43" fill="#268f9e"/>
+    <g id="lettering">
+      <path id="letter-a" d="M65 80L78 35H86L99 80H90L87 68H76L73 80Z" fill="#182b42"/>
+      <path id="letter-b" d="M106 35H127V43H115V54H125V62H115V80H106Z" fill="#182b42"/>
+    </g>
+    <rect id="foreground" x="116" y="73" width="50" height="14" fill="#d65242"/>
+  </g>
+</svg>

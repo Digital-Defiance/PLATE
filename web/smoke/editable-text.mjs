@@ -118,7 +118,21 @@ try {
   assert.ok(overlap >= 85, fit);
   assert.ok(await page.locator("#svg-preview [data-text-selected]").count() >= 10);
   await input("words").fill("Voting library");
+  await input("select-all-outlines").click();
+  const selectionAudit = await page.locator("#svg-preview > svg").evaluate(root => {
+    const paint = [...root.querySelectorAll("path,rect,circle,ellipse,polygon,polyline,line,text,image,use")];
+    const chosen = paint.filter(n => n.hasAttribute("data-text-selected"));
+    return paint.slice(paint.indexOf(chosen[0]), paint.indexOf(chosen.at(-1)) + 1)
+      .filter(n => !chosen.includes(n)).map(n => {
+        const b = n.getBBox();
+        return { id: n.id, fill: getComputedStyle(n).fill, box: [b.x, b.y, b.width, b.height] };
+      });
+  });
   await input("apply").click();
+  if (!await page.locator("#svg-preview text").count()) {
+    throw new Error("Text replacement refused. " + await page.locator("#text-editor [data-text-status]").textContent()
+      + " Intervening: " + JSON.stringify(selectionAudit));
+  }
   assert.equal(await page.locator("#svg-preview text").textContent(), "Voting library");
   // Keeping a line moves straight on to the next line PLATE found, with its outlines selected.
   assert.equal(await input("words").inputValue(), "EDITABLE");
@@ -127,6 +141,7 @@ try {
 
   await selectRegion(83, 225, 460, 304);
   await input("words").fill("EDITABLE");
+  await input("select-all-outlines").click();
   const suppliedFont = process.env.PLATE_TEXT_FONT;
   if (suppliedFont) {
     await page.getByText("Use your own font", { exact: true }).click();
@@ -145,7 +160,7 @@ try {
   assert.equal(await input("apply").textContent(), "Save text changes");
   await input("words").fill("VOTING LIBRARY");
   await input("apply").click();
-  assert.deepEqual(await page.locator("#svg-preview text").allTextContents(), ["EDITABLE", "VOTING LIBRARY"]);
+  assert.deepEqual((await page.locator("#svg-preview text").allTextContents()).sort(), ["EDITABLE", "VOTING LIBRARY"]);
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download SVG" }).click();
   const download = await downloading;
@@ -164,7 +179,7 @@ try {
   if (suppliedFont) assert.match(svg, /@font-face\{[^}]+;src:url\(data:font\//);
   if (process.env.PLATE_TEXT_SCREENSHOT) await page.screenshot({ path: process.env.PLATE_TEXT_SCREENSHOT, fullPage: true });
   await input("undo").click();
-  assert.deepEqual(await page.locator("#svg-preview text").allTextContents(), ["EDITABLE", "Voting library"]);
+  assert.deepEqual((await page.locator("#svg-preview text").allTextContents()).sort(), ["EDITABLE", "Voting library"]);
   await input("undo").click();
   assert.equal(await page.locator("#svg-preview textPath").count(), 0);
   await input("undo").click();
@@ -196,6 +211,7 @@ try {
   await input("family").fill("Arial");
   await input("family").press("Tab");
   await input("fit").click();
+  await input("select-all-outlines").click();
   await input("apply").click();
   assert.equal(await page.locator("#svg-preview text").textContent(), "ÉCOLE FRANÇAISE");
   console.log(`Local OCR, ${overlap}% font fit, manual text correction before and after replacement, SVG download and undo verified.`);

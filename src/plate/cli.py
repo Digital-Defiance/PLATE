@@ -51,6 +51,10 @@ def _cfg(args) -> Config:
         ov["vlm_url"] = args.vlm_url
     if getattr(args, "vlm_model", None):
         ov["vlm_model"] = args.vlm_model
+    if getattr(args, "cache_dir", None):
+        ov["cache_dir"] = str(args.cache_dir)
+    if getattr(args, "group_text", False):
+        ov["group_text"] = True
     return load(getattr(args, "preset", None), getattr(args, "config", None), **ov)
 
 
@@ -89,6 +93,24 @@ def _run_one(src: Path, dst: Path, cfg: Config, report: bool = False, quiet: boo
     return {**m, **(fid or {}), "time": round(res.stats["t_total"], 2)}
 
 
+def _open_svg(path: Path) -> bool:
+    """Open an emitted SVG in Adobe Illustrator (macOS) or the OS default handler."""
+    import os
+    import subprocess
+    if sys.platform == "darwin":
+        apps = sorted(Path("/Applications").glob("Adobe Illustrator*/Adobe Illustrator*.app"))
+        cmd = ["open", "-a", str(apps[-1]), str(path)] if apps else ["open", str(path)]
+        subprocess.run(cmd, check=False)
+        return True
+    if sys.platform.startswith("linux"):
+        subprocess.run(["xdg-open", str(path)], check=False)
+        return True
+    if sys.platform == "win32" and hasattr(os, "startfile"):
+        os.startfile(str(path))  # type: ignore[attr-defined]
+        return True
+    return False
+
+
 def _trace(args) -> int:
     src = Path(args.input)
     if not src.exists():
@@ -99,8 +121,12 @@ def _trace(args) -> int:
         from .baseline import trace_baseline
         trace_baseline(src, dst, _cfg(args))
         print(f"baseline (VTracer only) -> {dst}")
+        if getattr(args, "open", False):
+            _open_svg(dst)
         return 0
     _run_one(src, dst, _cfg(args), report=args.report)
+    if getattr(args, "open", False):
+        _open_svg(dst)
     return 0
 
 
@@ -121,6 +147,83 @@ def _batch(args) -> int:
     print(f"plate: batch complete: {len(files) - failed} succeeded, {failed} failed",
           file=sys.stderr if failed else sys.stdout)
     return 1 if failed else 0
+
+
+def _watch_files(src: Path) -> list[Path]:
+    """List non-hidden image files under ``src`` (skipping ``.plate-cache``, ``.git``, etc.)."""
+    out: list[Path] = []
+    for p in src.rglob("*"):
+        if not p.is_file() or p.suffix.lower() not in IMG_EXT:
+            continue
+        rel_parts = p.relative_to(src).parts
+        if any(part.startswith(".") for part in rel_parts):
+            continue
+        out.append(p)
+    return sorted(out)
+
+
+def _watch_signature(path: Path) -> tuple[int, int, int]:
+    st = path.stat()
+    sc = path.with_suffix(".plate.json")
+    sc_mtime = sc.stat().st_mtime_ns if sc.is_file() else 0
+    return (st.st_mtime_ns, st.st_size, sc_mtime)
+
+
+def watch_pass(
+    src: Path,
+    out: Path | None,
+    cfg: Config,
+    seen: dict[Path, tuple[int, int, int]],
+    *,
+    report: bool = False,
+) -> tuple[int, int]:
+    """Run one polling pass over ``src``, tracing new or modified images.
+
+    Updates ``seen`` in place and returns ``(traced_count, failed_count)``.
+    """
+    current = _watch_files(src)
+    current_set = set(current)
+    for gone in [p for p in seen if p not in current_set]:
+        del seen[gone]
+
+    traced = 0
+    failed = 0
+    for f in current:
+        try:
+            sig = _watch_signature(f)
+        except OSError:
+            continue
+        if seen.get(f) == sig:
+            continue
+        seen[f] = sig
+        dst = (out / f.relative_to(src).with_suffix(".svg")) if out else f.with_suffix(".svg")
+        try:
+            _run_one(f, dst, cfg, report=report)
+            traced += 1
+        except Exception as e:                          # noqa: BLE001
+            failed += 1
+            print(f"{f.name}: FAILED ({e})", file=sys.stderr)
+    return traced, failed
+
+
+def _watch(args) -> int:
+    import time
+    src = Path(args.input)
+    if not src.is_dir():
+        print(f"plate: not a directory: {src}", file=sys.stderr)
+        return 2
+    out = Path(args.output) if args.output else None
+    cfg = _cfg(args)
+    seen: dict[Path, tuple[int, int, int]] = {}
+    interval = max(0.1, float(args.interval))
+    if not args.once:
+        print(f"plate: watching {src} -> {out or src} (every {interval:.1f}s; Ctrl-C to stop)")
+    _, failed = watch_pass(src, out, cfg, seen, report=args.report)
+    if args.once:
+        return 1 if failed else 0
+    while True:
+        time.sleep(interval)
+        watch_pass(src, out, cfg, seen, report=args.report)
 
 
 def _sweep(args) -> int:
@@ -236,6 +339,10 @@ def _common(p):
     p.add_argument("--denoise", type=int, help="-1 auto, 0 off, N bilateral passes")
     p.add_argument("--vlm-url", dest="vlm_url", help="e.g. http://localhost:1234/v1 (LM Studio)")
     p.add_argument("--vlm-model", dest="vlm_model")
+    p.add_argument("--cache", nargs="?", const=".plate-cache", dest="cache_dir", metavar="DIR",
+                   help="cache stage-1 segmentations in DIR (default: .plate-cache)")
+    p.add_argument("--group-text", action="store_true", dest="group_text",
+                   help="group collinear same-colour outlined lettering into named Text group layers")
 
 
 def _ensure_renderer_env() -> None:
@@ -273,11 +380,19 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("input"); t.add_argument("-o", "--output")
     t.add_argument("--report", action="store_true", help="also write IMG.report.html")
     t.add_argument("--baseline", action="store_true", help="plain VTracer (control)")
+    t.add_argument("--open", action="store_true", help="open output SVG in Illustrator (macOS) or default viewer")
     _common(t); t.set_defaults(fn=_trace)
 
     b = sub.add_parser("batch", help="convert a folder of images"); b.add_argument("input")
     b.add_argument("-o", "--output", required=True); b.add_argument("--report", action="store_true")
     _common(b); b.set_defaults(fn=_batch)
+
+    w = sub.add_parser("watch", help="watch a folder and auto-convert new or modified images")
+    w.add_argument("input"); w.add_argument("-o", "--output")
+    w.add_argument("--interval", type=float, default=1.0, help="poll interval in seconds (default: 1.0)")
+    w.add_argument("--report", action="store_true", help="also write IMG.report.html")
+    w.add_argument("--once", action="store_true", help="scan once and exit")
+    _common(w); w.set_defaults(fn=_watch)
 
     s = sub.add_parser("sweep", help="try one lever at several values and tabulate")
     s.add_argument("input"); s.add_argument("lever"); s.add_argument("values", nargs="+")

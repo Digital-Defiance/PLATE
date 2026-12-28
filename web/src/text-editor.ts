@@ -15,6 +15,8 @@ import type { VariableFontEntry } from "./variable-space.js";
 import { loadBundledStaticOflIndex, rankStaticOflFonts } from "./static-ofl-space.js";
 import { autoFitAxes, defaultAxisValues, formatAxisValues, parseVariationValues, pickEditableAxes } from "./inline-axes.js";
 import { buildFontHintText, buildFontLinkTag, upsertFontHintComment } from "./font-hints.js";
+import { matchesCanvasColour, matchesLetterColour, replaceOutlines, transformedEllipseBounds } from "./svg-text-replacement.js";
+import type { Bounds } from "./svg-text-replacement.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const ADOBE = "http://ns.adobe.com/AdobeIllustrator/10.0/";
@@ -47,7 +49,7 @@ function appendLinks(label: HTMLElement, links: { name: string; url: string }[])
 const RUN_FIELDS = ["words", "family", "weight", "font-style", "size", "tracking", "x", "baseline", "curve", "arc", "colour", "spacing"] as const;
 interface Run {
   region: Region;
-  fields: Record<(typeof RUN_FIELDS)[number], string> & { variations?: string; wordSpacing?: number; angle?: number };
+  fields: Record<(typeof RUN_FIELDS)[number], string> & { variations?: string; wordSpacing?: number; angle?: number; stretch?: number };
   embedded: boolean;
 }
 interface TextRevision {
@@ -60,7 +62,7 @@ interface FoundLine {
   confidence: number;
   fontHits?: Promise<FontHit[]>;
   suggestion?: string;
-  proposal?: { fields: Run["fields"]; score: number; outlines: Set<string>; included: boolean;
+  proposal?: { fields: Run["fields"]; score: number; outlines: Set<string>; included: boolean; safe: boolean;
     alternatives: { fields: Run["fields"]; score: number; unrefinedScore: number }[];
     unrefinedScore: number; fontIndex: number; adjusted: boolean;
     detection: ArcDetection | null; straight: LineDetection | null };
@@ -87,7 +89,7 @@ function overlap(a: Region, b: Region) {
   return ix * iy / Math.max(1, Math.min(a.width * a.height, b.width * b.height));
 }
 
-function contains(r: Region, box: DOMRect) {
+function contains(r: Region, box: Bounds) {
   return box.width + box.height > 0 && box.x >= r.x - 1 && box.y >= r.y - 1 &&
     box.x + box.width <= r.x + r.width + 1 && box.y + box.height <= r.y + r.height + 1;
 }
@@ -114,7 +116,7 @@ function formatAxisNum(value: number, span: number): string {
   return span >= 10 ? String(Math.round(value)) : value.toFixed(1);
 }
 
-function textGroup(doc: Document, id: string, fields: Run["fields"] & { variations?: string; wordSpacing?: number }) {
+export function textGroup(doc: Document, id: string, fields: Run["fields"]) {
   const words = fields.words.trim().replace(/\s+/g, " ");
   const wrapped = element(doc, "g", { id, "data-name": words });
   const textAttrs: Record<string, string> = { "data-name": "Live text", fill: fields.colour,
@@ -122,6 +124,9 @@ function textGroup(doc: Document, id: string, fields: Run["fields"] & { variatio
     "font-style": fields["font-style"] || "normal", "letter-spacing": fields.tracking, "font-kerning": "normal" };
   if (typeof fields.wordSpacing === "number" && Math.abs(fields.wordSpacing) > 0.01) {
     textAttrs["word-spacing"] = String(Math.round(fields.wordSpacing * 100) / 100);
+  }
+  if (typeof fields.stretch === "number" && fields.stretch >= 50 && fields.stretch <= 200) {
+    textAttrs["font-stretch"] = `${fields.stretch}%`;
   }
   const cleanVar = sanitizeVariations(fields.variations);
   if (cleanVar) textAttrs.style = `font-variation-settings: ${cleanVar};`;
@@ -155,29 +160,27 @@ function textGroup(doc: Document, id: string, fields: Run["fields"] & { variatio
   return wrapped;
 }
 
+/** Preserve the fitted instance and layout when preparing a bulk proposal. */
+export function fieldsFromFit(words: string, colour: string, fit: TextFit, variations = ""): Run["fields"] {
+  const n = (value: number) => String(Math.round(value * 100) / 100);
+  return {
+    words, family: fit.family, weight: fit.weight, "font-style": fit.style ?? "normal",
+    size: n(fit.size), tracking: n(fit.tracking), x: n(fit.x), baseline: n(fit.baseline),
+    curve: n(fit.curve ?? 0), arc: fit.arc ?? "", colour, spacing: fit.offsets.map(n).join(", "),
+    ...(typeof fit.wordSpacing === "number" ? { wordSpacing: fit.wordSpacing } : {}),
+    ...(typeof fit.stretch === "number" ? { stretch: fit.stretch } : {}),
+    ...(variations ? { variations } : {}),
+    ...(typeof fit.angle === "number" && Math.abs(fit.angle) >= 0.05 ? { angle: Math.round(fit.angle * 100) / 100 } : {}),
+  };
+}
+
 /** Replace only the selected outline nodes, retaining the rest of the artwork. */
-function insertTextGroup(doc: Document, id: string, fields: Run["fields"], ids: Set<string>) {
-  const root = doc.documentElement;
-  const nodes = Array.from(root.querySelectorAll(SHAPES)).filter(node => ids.has(node.id) && !node.closest("defs"));
-  if (!nodes.length) return false;
+function insertTextGroup(doc: Document, id: string, fields: Run["fields"], ids: Set<string>,
+  bounds: ReadonlyMap<string, Bounds>, measure: (group: Element) => Bounds | null, backgrounds: ReadonlySet<string>) {
   const group = textGroup(doc, id, fields);
   group.setAttribute("data-plate-text", "");
-  group.setAttributeNS(ADOBE, "i:layer", "yes");
-  group.setAttributeNS(INK, "inkscape:groupmode", "layer");
   group.setAttributeNS(INK, "inkscape:label", fields.words);
-  let top = nodes.at(-1)!;
-  while (top.parentElement && top.parentElement !== root) top = top.parentElement;
-  top.after(group);
-  for (const node of nodes) {
-    let parent = node.parentElement;
-    node.remove();
-    while (parent && parent !== root && parent.localName === "g" && !parent.children.length) {
-      const next = parent.parentElement;
-      parent.remove();
-      parent = next;
-    }
-  }
-  return true;
+  return replaceOutlines(doc, group, ids, bounds, measure(group), backgrounds);
 }
 
 function layerTree(root: Element): LayerInfo[] {
@@ -213,6 +216,7 @@ export class TextEditor {
   private variationSettings = "";
   private activeAxesFamily = "";
   private wordSpacing = 0;
+  private fittedStretch: number | undefined;
   private googleVariants = new Map<string, string[]>();
   private coverageIndex: Promise<GoogleCoverageIndex | null> | null = null;
   private finderWindow: Window | null = null;
@@ -286,6 +290,19 @@ export class TextEditor {
       this.mark();
     }, options);
     this.button("select").addEventListener("click", () => this.select(), options);
+    this.button("select-all-outlines").addEventListener("click", () => {
+      if (!this.region) return;
+      const backgrounds = this.canvasBackgrounds();
+      const bounds = this.artworkBounds();
+      // Traced contours can extend a few pixels beyond the source canvas.
+      const box = { x: this.region.x - 4, y: this.region.y - 4,
+        width: this.region.width + 8, height: this.region.height + 8 };
+      this.selected = new Set(Array.from(this.svgPane.querySelectorAll<SVGGraphicsElement>(SHAPES))
+        .filter(node => !node.closest("defs, [data-plate-text]") && !backgrounds.has(node.id) &&
+          contains(box, bounds.get(node.id) ?? node.getBBox())).map(node => node.id));
+      this.mark();
+      this.status("All shapes in the box are selected. Inspect the SVG preview and deselect any artwork before keeping the line.");
+    }, options);
     this.button("ocr").addEventListener("click", () => void this.ocr(true), options);
     const language = this.shell.querySelector<HTMLSelectElement>("[data-ocr-language]")!;
     try {
@@ -335,7 +352,7 @@ export class TextEditor {
     this.button("accept-proposals").addEventListener("click", () => this.acceptProposals(), options);
     this.button("close-correction").addEventListener("click", () => this.closeCorrection(), options);
     this.button("use-corrected").addEventListener("click", () => {
-      if (this.correcting?.proposal) this.correcting.proposal.included = true;
+      if (this.correcting?.proposal?.safe) this.correcting.proposal.included = true;
       this.closeCorrection();
     }, options);
     this.button("letter-left").addEventListener("click", () => this.shiftLetter(-1), options);
@@ -344,6 +361,7 @@ export class TextEditor {
       const proposal = this.correcting?.proposal;
       if (!proposal) return;
       proposal.fields.spacing = proposal.alternatives[proposal.fontIndex]!.fields.spacing;
+      proposal.safe = this.canReplace(proposal.fields, proposal.outlines);
       proposal.adjusted = false;
       proposal.included = false;
       this.showReview();
@@ -358,11 +376,12 @@ export class TextEditor {
       proposal.unrefinedScore = choice.unrefinedScore;
       proposal.fontIndex = index;
       proposal.adjusted = false;
+      proposal.safe = this.canReplace(proposal.fields, proposal.outlines);
       proposal.included = false;
       this.showReview();
     }, options);
     this.button("select-all-proposals").addEventListener("click", () => {
-      for (const line of this.found) if (line.proposal && !this.keptRun(line.region)) line.proposal.included = true;
+      for (const line of this.found) if (line.proposal?.safe && !this.keptRun(line.region)) line.proposal.included = true;
       this.showReview();
     }, options);
     this.input("compare").addEventListener("input", () => this.moveCompare(), options);
@@ -388,6 +407,7 @@ export class TextEditor {
       this.set("family", picker.value);
       this.variationSettings = "";
       this.wordSpacing = 0;
+      this.fittedStretch = undefined;
       this.renderVariableAxes();
       if (this.region && this.words) this.fit(false, true);
       this.paint();
@@ -398,13 +418,13 @@ export class TextEditor {
     this.input("family").addEventListener("change", () => {
       this.variationSettings = "";
       this.wordSpacing = 0;
+      this.fittedStretch = undefined;
       this.renderVariableAxes();
       if (this.region && this.words && this.validFamily) void this.useTypedFont();
     }, options);
     this.input("words").addEventListener("change", () => {
       if (!this.editing && this.region && this.words && this.validFamily) {
-        this.fit(false, true);
-        void this.findGoogleFonts();
+        this.status("Text updated. Use Fit to original if you want to refit the current font.");
       }
     }, options);
     this.input("words").addEventListener("input", () => { this.fontSearch++; this.clearAlternateRead(); }, options);
@@ -451,7 +471,16 @@ export class TextEditor {
     return Number.isFinite(value) ? Math.max(Number(input.min || -10000), Math.min(Number(input.max || 10000), value)) : 0;
   }
   private set(name: string, value: number | string) {
-    this.input(name).value = typeof value === "number" ? String(Math.round(value * 100) / 100) : value;
+    const input = this.input(name);
+    const next = typeof value === "number" ? String(Math.round(value * 100) / 100) : value;
+    if (name === "weight" && input instanceof HTMLSelectElement &&
+      !Array.from(input.options).some(option => option.value === next)) {
+      const option = input.ownerDocument.createElement("option");
+      option.value = next;
+      option.textContent = next;
+      input.append(option);
+    }
+    input.value = next;
   }
   private get words() { return this.input("words").value.trim().replace(/\s+/g, " "); }
   private get readingLanguage(): OcrLanguage {
@@ -539,6 +568,19 @@ export class TextEditor {
     this.showReview();
     this.status("");
     if (result && this.shellOpen()) void this.scan();
+  }
+
+  /**
+   * Persist external layer edits (hide/show, recolor, delete/restore) into the
+   * active artwork snapshot without discarding detected text proposals or kept runs.
+   */
+  syncArtworkSvg(svg: string): void {
+    const top = this.drafts.at(-1);
+    if (top) {
+      top.result = { ...top.result, svg };
+    } else if (this.root) {
+      this.root = { ...this.root, svg };
+    }
   }
 
   /**
@@ -704,14 +746,150 @@ export class TextEditor {
 
   private selectionFor(region: Region, detection: ArcDetection | null, straight: LineDetection | null) {
     const ids = new Set<string>();
+    const colour = detection?.colour ?? straight?.colour;
+    const bounds = this.artworkBounds();
     for (const node of this.svgPane.querySelectorAll<SVGGraphicsElement>(SHAPES)) {
       if (node.closest("defs, [data-plate-text]")) continue;
-      const box = node.getBBox();
-      if (!contains(region, box)) continue;
+      if (!colour || !matchesLetterColour(getComputedStyle(node).fill, colour)) continue;
+      const box = bounds.get(node.id) ?? node.getBBox();
+      // Curved glyphs can extend slightly past the rectangular selection.
+      // Admit a small overhang only when the glyph centre is inside it.
+      const pad = detection ? Math.min(12, Math.max(2, region.height * .04)) : 0;
+      const padded = { x: region.x - pad, y: region.y - pad,
+        width: region.width + 2 * pad, height: region.height + 2 * pad };
+      const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+      if (!contains(padded, box) || (pad > 0 && (cx < region.x || cy < region.y ||
+        cx > region.x + region.width || cy > region.y + region.height))) continue;
       if (detection ? onArcBand(detection.arc, detection.height, detection.span, box) :
         straight ? onLineBand(straight, box) : true) ids.add(node.id);
     }
+    // A monochrome trace may represent counters as white objects painted over
+    // filled letters. Include only white objects strictly enclosed in a
+    // selected silhouette on a white canvas.
+    const shapes = Array.from(this.svgPane.querySelectorAll<SVGGeometryElement>(SHAPES))
+      .filter(node => !node.closest("defs, [data-plate-text]"));
+    const whiteCorners = this.whiteCanvas();
+    if (whiteCorners) {
+        const letters = shapes.filter(node => ids.has(node.id));
+        for (const node of shapes) {
+          if (ids.has(node.id) || getComputedStyle(node).fill !== "rgb(255, 255, 255)" ||
+            node.closest("[transform]")) continue;
+          const b = node.getBBox();
+          if (!b.width || !b.height) continue;
+          const enclosing = letters.some(letter => {
+            if (letter.closest("[transform]")) return false;
+            const a = letter.getBBox();
+            if (b.x <= a.x || b.y <= a.y || b.x + b.width >= a.x + a.width || b.y + b.height >= a.y + a.height) return false;
+            let samples = 0;
+            for (let y = 0; y < 17; y++) for (let x = 0; x < 17; x++) {
+              const p = new DOMPoint(b.x + b.width * (x + .5) / 17, b.y + b.height * (y + .5) / 17);
+              if (!node.isPointInFill(p)) continue;
+              samples++;
+              if (!letter.isPointInFill(p)) return false;
+            }
+            return samples >= 3;
+          });
+          if (enclosing) ids.add(node.id);
+        }
+    }
     return ids;
+  }
+
+  private whiteCanvas() {
+    const image = this.image();
+    const pixel = this.shell.ownerDocument.createElement("canvas");
+    pixel.width = pixel.height = 1;
+    const ctx = pixel.getContext("2d", { willReadFrequently: true });
+    const whiteCorners = image?.naturalWidth && ctx && [
+      [0, 0], [image.naturalWidth - 1, 0],
+      [0, image.naturalHeight - 1], [image.naturalWidth - 1, image.naturalHeight - 1],
+    ].every(([x, y]) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.drawImage(image, x!, y!, 1, 1, 0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return r! >= 245 && g! >= 245 && b! >= 245 && a! >= 250;
+    });
+    return Boolean(whiteCorners);
+  }
+
+  private canvasBackgrounds() {
+    const result = new Set<string>();
+    // Traces can paint the canvas colour over filled letter silhouettes
+    // to form counters. Keep those shapes below the replacement text.
+    const image = this.image();
+    const pixel = this.shell.ownerDocument.createElement("canvas");
+    pixel.width = pixel.height = 1;
+    const ctx = pixel.getContext("2d", { willReadFrequently: true });
+    if (!image?.naturalWidth || !ctx) return result;
+    const corners = [[0, 0], [image.naturalWidth - 1, 0],
+      [0, image.naturalHeight - 1], [image.naturalWidth - 1, image.naturalHeight - 1]].map(([x, y]) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.drawImage(image, x!, y!, 1, 1, 0, 0, 1, 1);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    });
+    const colour = corners[0]!;
+    if (corners.some(c => c[3]! < 250 || Math.hypot(...[0, 1, 2].map(i => c[i]! - colour[i]!)) > 12)) return result;
+    for (const node of this.svgPane.querySelectorAll<SVGGraphicsElement>(SHAPES)) {
+      if (node.closest("defs, [data-plate-text]")) continue;
+      const style = getComputedStyle(node);
+      if (!matchesCanvasColour(style.fill, colour) || Number(style.fillOpacity) !== 1) continue;
+      if (style.stroke !== "none" && !matchesCanvasColour(style.stroke, colour) ||
+        style.filter !== "none" || style.clipPath !== "none" || style.maskImage !== "none") continue;
+      let opaque = true;
+      for (let ancestor: Element | null = node; ancestor && ancestor !== this.svgPane; ancestor = ancestor.parentElement) {
+        if (Number(getComputedStyle(ancestor).opacity) !== 1) { opaque = false; break; }
+      }
+      if (opaque) result.add(node.id);
+    }
+    return result;
+  }
+
+  /** Measure painted objects in root SVG coordinates before editing the XML copy. */
+  private artworkBounds() {
+    const bounds = new Map<string, Bounds>();
+    const root = this.svgPane.querySelector("svg");
+    const screen = root?.getScreenCTM();
+    if (!screen) return bounds;
+    const inverse = screen.inverse();
+    for (const node of this.svgPane.querySelectorAll<SVGGraphicsElement>(
+      "path[id],rect[id],circle[id],ellipse[id],polygon[id],polyline[id],line[id],text[id],image[id],use[id]")) {
+      if (node.closest("defs,clipPath,mask,pattern,symbol")) continue;
+      try {
+        const box = node.getBBox(), matrix = node.getScreenCTM();
+        if (!matrix) continue;
+        const transform = inverse.multiply(matrix);
+        if (node.localName === "ellipse" || node.localName === "circle") {
+          const ellipse = transformedEllipseBounds(box, transform);
+          const pad = (parseFloat(getComputedStyle(node).strokeWidth) || 0) *
+            Math.max(Math.hypot(transform.a, transform.b), Math.hypot(transform.c, transform.d)) / 2;
+          bounds.set(node.id, { x: ellipse.x - pad, y: ellipse.y - pad,
+            width: ellipse.width + 2 * pad, height: ellipse.height + 2 * pad });
+          continue;
+        }
+        const points = [[box.x, box.y], [box.x + box.width, box.y],
+          [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]
+          .map(([x, y]) => new DOMPoint(x, y).matrixTransform(transform));
+        const pad = (parseFloat(getComputedStyle(node).strokeWidth) || 0) *
+          Math.max(Math.hypot(transform.a, transform.b), Math.hypot(transform.c, transform.d)) / 2;
+        const x = Math.min(...points.map(p => p.x)) - pad, y = Math.min(...points.map(p => p.y)) - pad;
+        bounds.set(node.id, { x, y, width: Math.max(...points.map(p => p.x)) + pad - x,
+          height: Math.max(...points.map(p => p.y)) + pad - y });
+      } catch { /* Unknown geometry remains unsafe to reorder. */ }
+    }
+    return bounds;
+  }
+
+  private measureTextGroup(group: Element): Bounds | null {
+    const root = this.svgPane.querySelector("svg");
+    if (!root) return null;
+    const copy = root.ownerDocument.importNode(group, true) as SVGGElement;
+    copy.setAttribute("visibility", "hidden");
+    root.append(copy);
+    try {
+      const b = copy.getBBox();
+      return b.width && b.height ? { x: b.x, y: b.y, width: b.width, height: b.height } : null;
+    } catch { return null; }
+    finally { copy.remove(); }
   }
 
   private fitProposal(
@@ -748,7 +926,6 @@ export class TextEditor {
     if (!best) return;
     const outlines = this.selectionFor(line.region, detection, straight);
     if (!outlines.size) return;
-    const n = (value: number) => String(Math.round(value * 100) / 100);
     const seen = new Set<string>();
     const alternatives = fits.filter(fit => {
       const key = `${fit.family}|${fit.weight}|${fit.style ?? "normal"}`;
@@ -756,23 +933,26 @@ export class TextEditor {
       seen.add(key);
       return true;
     }).slice(0, 4).map(fit => {
-      const variations = presetByFamily ? this.variationsForChoice(fit, presetByFamily) : "";
+      const variations = fit.variations || (presetByFamily ? this.variationsForChoice(fit, presetByFamily) : "");
       return {
-        fields: {
-          words: line.words, family: fit.family, weight: fit.weight, "font-style": fit.style ?? "normal",
-          size: n(fit.size), tracking: n(fit.tracking), x: n(fit.x), baseline: n(fit.baseline),
-          curve: n(fit.curve ?? 0), arc: fit.arc ?? "", colour, spacing: fit.offsets.map(n).join(", "),
-          ...(variations ? { variations } : {}),
-          ...(typeof fit.angle === "number" && Math.abs(fit.angle) >= 0.05 ? { angle: Math.round(fit.angle * 100) / 100 } : {}),
-        },
+        fields: fieldsFromFit(line.words, colour, fit, variations),
         score: fit.score,
         unrefinedScore: fit.unrefinedScore ?? fit.score,
       };
     });
     const first = alternatives[0]!;
     const quality = assessTextFit(best.score, line.confidence, outlines.size, line.words);
-    line.proposal = { fields: { ...first.fields }, score: best.score, outlines, included: quality.eligible,
+    const safe = this.canReplace(first.fields, outlines);
+    line.proposal = { fields: { ...first.fields }, score: best.score, outlines, included: quality.eligible && safe, safe,
       alternatives, unrefinedScore: first.unrefinedScore, fontIndex: 0, adjusted: false, detection, straight };
+  }
+
+  private canReplace(fields: Run["fields"], outlines: ReadonlySet<string>) {
+    const current = this.rendered();
+    if (!current) return false;
+    const doc = new DOMParser().parseFromString(current.svg, "image/svg+xml");
+    const group = textGroup(doc, "plate-safety-check", fields);
+    return replaceOutlines(doc, group, outlines, this.artworkBounds(), this.measureTextGroup(group), this.canvasBackgrounds());
   }
 
   private showProposals() {
@@ -795,8 +975,11 @@ export class TextEditor {
     if (!current) return null;
     const doc = new DOMParser().parseFromString(current.svg, "image/svg+xml");
     const runs = new Map(this.drafts.at(-1)?.runs);
+    const bounds = this.artworkBounds();
+    const backgrounds = this.canvasBackgrounds();
     const used = new Set<string>();
     let count = 0;
+    let rejected = 0;
     for (const [index, line] of this.found.entries()) {
       const proposal = line.proposal;
       if (!proposal || (!proposal.included && !(previewCorrection && this.correcting === line)) ||
@@ -804,12 +987,14 @@ export class TextEditor {
       if ([...proposal.outlines].some(id => !doc.getElementById(id))) continue;
       let id = `plate-auto-text-${index + 1}`;
       while (doc.getElementById(id) || doc.getElementById(`${id}-baseline`)) id += "-run";
-      if (!insertTextGroup(doc, id, proposal.fields, proposal.outlines)) continue;
+      if (!insertTextGroup(doc, id, proposal.fields, proposal.outlines, bounds, group => this.measureTextGroup(group), backgrounds)) {
+        rejected++; continue;
+      }
       for (const outline of proposal.outlines) used.add(outline);
       runs.set(id, { region: line.region, fields: proposal.fields, embedded: false });
       count++;
     }
-    return { doc, runs, count, current };
+    return { doc, runs, count, rejected, current };
   }
 
   private moveCompare() {
@@ -828,6 +1013,7 @@ export class TextEditor {
     if (!proposal || !/^[\x20-\x7e]+$/.test(proposal.fields.words)) return;
     const step = Math.max(.1, Number(proposal.fields.size) * .01);
     proposal.fields.spacing = shiftCharacter(proposal.fields.words, proposal.fields.spacing, this.character, direction * step);
+    proposal.safe = this.canReplace(proposal.fields, proposal.outlines);
     proposal.adjusted = true;
     proposal.included = false;
     this.showReview();
@@ -874,6 +1060,7 @@ export class TextEditor {
     this.button("letter-left").disabled = !supported;
     this.button("letter-right").disabled = !supported;
     this.button("letter-reset").disabled = !proposal.adjusted;
+    this.button("use-corrected").disabled = !proposal.safe;
     const step = Math.round(Math.max(.1, Number(proposal.fields.size) * .01) * 100) / 100;
     section.querySelector("[data-correction-hint]")!.textContent = supported
       ? `Select a character and nudge it by ${step} SVG units. Other characters stay in place.`
@@ -910,13 +1097,15 @@ export class TextEditor {
         const check = doc.createElement("input");
         check.type = "checkbox";
         check.checked = proposal.included;
+        check.disabled = !proposal.safe;
         check.addEventListener("change", () => {
           proposal.included = check.checked;
           this.showReview(false);
         });
         const score = Math.floor(proposal.score * 100);
         const quality = assessTextFit(proposal.score, line.confidence, proposal.outlines.size, line.words);
-        const warning = proposal.adjusted ? " · Spacing adjusted, review needed" :
+        const warning = !proposal.safe ? " · Artwork overlaps this selection, review outlines manually" :
+          proposal.adjusted ? " · Spacing adjusted, review needed" :
           quality.eligible ? "" : ` · Review suggested (${quality.reasons.join(", ")})`;
         label.dataset.fitOverlap = String(proposal.score);
         label.dataset.unrefinedOverlap = String(proposal.unrefinedScore);
@@ -948,7 +1137,11 @@ export class TextEditor {
 
   private acceptProposals() {
     const review = this.reviewDocument();
-    if (!review?.count) return;
+    if (!review?.count) {
+      if (review?.rejected) this.status("Selected outlines cross other artwork. Review a smaller run or keep the outlines.");
+      return;
+    }
+    this.updateFontHints(review.doc, review.runs);
     const result = { ...review.current, svg: new XMLSerializer().serializeToString(review.doc),
       layers: layerTree(review.doc.documentElement) };
     this.drafts.push({ result, runs: review.runs });
@@ -1036,6 +1229,7 @@ export class TextEditor {
     this.button("ocr").disabled = !ready || this.ocrBusy;
     this.button("fit").disabled = !ready || !this.words || !this.validFamily;
     this.button("suggest").disabled = !ready || !this.words;
+    this.button("select-all-outlines").disabled = !ready || !!this.editing;
     const apply = this.button("apply");
     apply.disabled = !ready || !this.words || !this.validFamily ||
       this.number("size") <= 0 || (!this.editing && this.selected.size === 0);
@@ -1474,7 +1668,10 @@ export class TextEditor {
 
     const batches = await Promise.all(tasks);
     return {
-      choices: this.mergeFontChoices([], batches.flat()),
+      choices: this.mergeFontChoices([], batches.flat()).map(choice => {
+        const variations = this.variationsForChoice(choice, presetByFamily);
+        return variations ? { ...choice, variations } : choice;
+      }),
       presetByFamily,
       vector: desc.vector,
       measuredGlyphs: desc.measuredGlyphs,
@@ -1838,12 +2035,23 @@ export class TextEditor {
   }
 
   private useFit(fit: TextFit) {
+    const sameFamily = this.family.toLowerCase() === fit.family.toLowerCase();
+    if (fit.variations) this.variationSettings = sanitizeVariations(fit.variations);
+    else if (!sameFamily) this.variationSettings = "";
+    const variable = this.variableFonts.get(fit.family.toLowerCase());
+    if (variable) {
+      const axes = pickEditableAxes(variable.axes, 4);
+      const values = parseVariationValues(this.variationSettings, axes);
+      if (values.wght !== undefined) values.wght = Number(fit.weight);
+      if (values.wdth !== undefined && fit.stretch !== undefined) values.wdth = fit.stretch;
+      this.variationSettings = sanitizeVariations(formatAxisValues(values));
+    }
+    this.fittedStretch = fit.stretch;
     if (fit.curve !== undefined && fit.arc !== undefined) this.setCurve(fit.curve, fit.arc);
     if (fit.angle !== undefined) this.set("angle", Math.round(fit.angle * 100) / 100);
     this.set("family", fit.family);
     this.input("font-picker").value = fit.family;
-    const snappedWeight = String(Math.max(100, Math.min(900, Math.round(Number(fit.weight) / 100) * 100 || 400)));
-    this.set("weight", snappedWeight);
+    this.set("weight", fit.weight);
     this.set("font-style", fit.style ?? "normal");
     this.set("size", fit.size);
     this.set("tracking", fit.tracking);
@@ -2060,6 +2268,15 @@ export class TextEditor {
     return textGroup(doc, id, this.currentFields());
   }
 
+  private updateFontHints(doc: Document, runs: ReadonlyMap<string, Run>) {
+    const hint = buildFontHintText(
+      Array.from(runs.values(), r => ({
+        family: r.fields.family, weight: r.fields.weight, style: r.fields["font-style"],
+        variations: r.fields.variations, embedded: r.embedded,
+      })), this.googleFamilies, this.variableFonts);
+    upsertFontHintComment(doc, hint);
+  }
+
   private currentFields(): Run["fields"] {
     const fields = Object.fromEntries(RUN_FIELDS.map(field => [field, this.input(field).value])) as unknown as Run["fields"];
     fields.words = this.words;
@@ -2069,6 +2286,7 @@ export class TextEditor {
     }
     if (this.variationSettings) fields.variations = this.variationSettings;
     if (Math.abs(this.wordSpacing) > 0.01) fields.wordSpacing = this.wordSpacing;
+    if (this.fittedStretch !== undefined) fields.stretch = this.fittedStretch;
     const angle = this.number("angle");
     if (!this.arc && Math.abs(angle) >= 0.05) fields.angle = Math.round(angle * 100) / 100;
     return fields;
@@ -2182,6 +2400,7 @@ export class TextEditor {
     this.set("angle", run.fields.angle ?? 0);
     this.variationSettings = sanitizeVariations(run.fields.variations);
     this.wordSpacing = typeof run.fields.wordSpacing === "number" ? run.fields.wordSpacing : 0;
+    this.fittedStretch = run.fields.stretch;
     this.renderVariableAxes(true);
     this.lastCurve = this.number("curve");
     this.detection = null;
@@ -2211,8 +2430,6 @@ export class TextEditor {
     }
     const group = this.textNodes(doc, id);
     group.setAttribute("data-plate-text", "");
-    group.setAttributeNS(ADOBE, "i:layer", "yes");
-    group.setAttributeNS(INK, "inkscape:groupmode", "layer");
     group.setAttributeNS(INK, "inkscape:label", this.words);
     let style: Element | null = null;
     const uploaded = this.font?.face.family === this.family ? this.font : null;
@@ -2230,35 +2447,18 @@ export class TextEditor {
     }
     if (previous) previous.replaceWith(group);
     else {
-      let top = outlineNodes.at(-1)!;
-      while (top.parentElement && top.parentElement !== root) top = top.parentElement;
-      top.after(group);
-    }
-    for (const node of outlineNodes) {
-      let parent = node.parentElement;
-      node.remove();
-      while (parent && parent !== root && parent.localName === "g" && !parent.children.length) {
-        const next = parent.parentElement;
-        parent.remove();
-        parent = next;
+      let reason = "The selection could not be replaced safely.";
+      if (!replaceOutlines(doc, group, this.selected, this.artworkBounds(), this.measureTextGroup(group), this.canvasBackgrounds(),
+        message => { reason = message; })) {
+      this.status(reason + " Adjust the selection or keep the outlines.");
+      return;
       }
     }
     const wasEditing = this.editing !== null, kept = this.words;
     const runs = new Map(this.drafts.at(-1)?.runs);
     const fields = this.currentFields();
     runs.set(id, { region: this.region, fields, embedded: !!style });
-    const hintText = buildFontHintText(
-      Array.from(runs.values(), r => ({
-        family: r.fields.family,
-        weight: r.fields.weight,
-        style: r.fields["font-style"],
-        variations: r.fields.variations,
-        embedded: r.embedded,
-      })),
-      this.googleFamilies,
-      this.variableFonts,
-    );
-    upsertFontHintComment(doc, hintText);
+    this.updateFontHints(doc, runs);
     const result = { ...current, svg: new XMLSerializer().serializeToString(doc), layers: layerTree(root) };
     this.drafts.push({ result, runs });
     this.editing = null;

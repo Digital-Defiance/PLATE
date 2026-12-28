@@ -1,8 +1,48 @@
 # ROADMAP / TODO
 
+## Current follow-up
+
+- [x] Export the Research Force heading and tagline together as live text and
+  check that sequential downloads retain previous runs.
+- [x] Open the combined SVG in VectorCraft, edit both runs, save with SVG text
+  enabled, and reopen. Both remain type layers with the expected local fonts.
+- [ ] Compare a portable open-font tagline fit against the local Helvetica Neue
+  result. Collect independent visual preferences on the blinded review.
+
 Updated: 2026-12-19. Latest owner direction: optional local recognition and **editable
 SVG text with font matching, curved baselines and fitted spacing**; see the renewed
-milestone below. Native `.ai` delivery is secondary to getting the SVG text right.
+milestone below. Editable SVG is the delivery target. VectorCraft is available
+for editor checks; Illustrator is unavailable in the current environment.
+
+## Next milestone — editable SVG lettering on existing PLATE artwork
+
+Start with the checked-in artwork and the four annotated text regions already
+in [`web/smoke/real-logo-workflow.mjs`](web/smoke/real-logo-workflow.mjs).
+
+| Fixture | First release check |
+| --- | --- |
+| [Research Force](samples/fixtures/research_force_logo.jpeg) | Recover the straight heading and small tagline, including both periods, on the source JPEG. |
+| [Lantern Voting](samples/fixtures/lantern_voting/source.jpeg) | Preserve the curved `LANTERN` and straight `VOTING LIBRARY` as editable text while retaining the rays, stars and ballot. |
+| [Edge-crossing type](samples/challenges/edge_crossing_type.png) and [authored target](samples/challenges/edge_crossing_type.target.svg) | Check that replacing letters preserves the overlapping disc, its full silhouette and paint order. |
+| [PLATE identity](samples/challenges/logo_plate.png) and [ORBIT](samples/challenges/logo_orbit_wordmark.png) | Exercise the outline fallback on custom lettering and check that adjacent strokes, gradients and transparency survive. |
+
+- [x] Add a nested-artwork regression for replacement. Check the exact string,
+  font instance, tracking, word spacing and glyph offsets in both manual and
+  bulk serialization. Verify neighboring artwork and its relative paint order.
+- [x] Check straight and curved text editing in VectorCraft. The straight heading
+  was edited, saved and reopened as Inter text. The curved copy reopened as a
+  type object and retained its SVG text path. Editing the baseline to
+  `LANTERNS` survived save and reopen. See the milestone guide for the workflow.
+- [x] Recover the Research Force and Lantern headings as live SVG text. Handle
+  canvas-colored counters and small curved-glyph overhangs. The browser run
+  also recovered ROMA and PETROM. Exact transformed ellipse bounds and paint
+  order for trailing canvas shapes resolved the PETROM refusal.
+  Review selections and rendered exports before accepting replacements.
+- [ ] Collect independent votes from the existing blinded wordmark review.
+  Keep mixed-style breaks user-controlled until independently validated.
+
+The expected strings and the authored geometry support these checks even when
+the original fonts are unknown. Reuse the same fixtures to measure fixes.
 
 Historical checkpoint, 2026-11-02: **the classical engine was closed under the
 engine-completion spec / R8.**
@@ -119,18 +159,13 @@ Design, source pointers, measured OCR outcome and acceptance criteria:
   downloads. Expose smooth/max plus a smooth+2× small-text recipe. Full 838/7 xfail, web 270.
 - [x] Published signed feature commit `7378dd0` to main on 2026-11-03 with owner approval.
   GitHub Pages run 41702484129 succeeded; public welcome, presets and example-to-SVG verified.
-- [ ] Investigate measured browser/native Research Force discrepancy: smooth+2× browser
-  SSIM .975083/topology 1 extra/3 missing; native .977355/0/0. Cause not established. Do not
-  promote it as an identical-quality showcase; retain topology gates. Evidence `out/web-review/`.
+- [x] Investigate measured browser/native Research Force discrepancy: closed by pre-decoding JPEGs in the browser worker with native `libjpeg-turbo` (`createImageBitmap` + `OffscreenCanvas`, `colorSpaceConversion: "none"`) and passing `source_is_jpeg=True` to `plate.web.convert_bytes`. Browser and native CLI now produce byte-identical SVG (`37` shapes, `343` anchors, `SSIM .977210`, `0` extra / `0` missing; pinned in `web/smoke/jpeg-parity.mjs` + `tests/test_cache_and_watch.py`).
 - [x] Local expandable layer/object tree: all 10 demo drawables exposed under their actual
   groups, per-group object counts, keyboard controls, small-tree automatic expansion and
   larger-tree nesting/scrolling. Fixed same-version engine caching using source-keyed wheel
   URLs. Full 841/7 xfail, web 278; owner approved publication (see STATUS for deployment).
-- [ ] Object/layer selection and highlighting, synchronized zoom/comparison, then recolor/hide
-  with undo so editability is tangible. Compact welcome after selection/for returning users.
-- [ ] Permission-cleared example gallery, Research Force case study once runtime discrepancy
-  addressed, genuinely useful SEO pages, factual dated competitor comparison and community
-  demos. No posting is authorized by this backlog alone.
+- [x] Object/layer selection and highlighting (including direct canvas-click selection), synchronized zoom/comparison (`1× / 2× / 4×`), live recolor / hide-show / delete+restore persisted cleanly into SVG & PNG downloads (`web/smoke/preview-controls.mjs`), and compact welcome header after conversion / for returning users (`data-compact="true"`).
+- [x] One-click synthetic example gallery (`badge.png`, `shaded.png`, `overlap.png`, `noisy_badge.png` in `web/index.html` + `web/build.ts`, verified in Chromium). Remaining optional: Research Force case study write-up, SEO pages, factual dated competitor comparison and community demos. No posting is authorized by this backlog alone.
 - [ ] Privacy-preserving activation/timing/error measurement, if chosen; no image/filename/SVG/
   layer names/local endpoint URLs or persistent identifiers by default. None added now.
 
@@ -226,17 +261,7 @@ after each change; do NOT tune the composite weights to flatter PLATE — fix th
   32 → 33/57, `hidden_completion` 0.549 → 0.562, composite 0.852 → 0.857; pinned in
   `tests/test_free_edge_completion.py` + `tests/test_bakeoff.py`. Residual rrect near-misses (sharp
   reconstructed quad loses corner rounding, IoU 0.85–0.90) pinned as a measured limit.
-- [ ] **Browser JPEG decoder parity (web page / Pyodide).** The Phase 1 browser spike
-  (browser-web-page spec, STATUS.md spike block) proved PNG output is byte-identical in the browser
-  and on the CLI, but JPEG scenes drift: the browser's Pillow decodes JPEG with IJG libjpeg 9, while
-  the CPython wheels use libjpeg-turbo. Measured effect on the 24-scene corpus (seed 1): the decoded
-  pixels differ on 6.1–7.5% of pixels by up to 49–80 levels, moving the composite outside the 0.01
-  Bakeoff_Tolerance on 4 of 6 JPEG scenes (scene03/11/19/23); scene19 drifts by 0.0984. The
-  difference is purely decoder-driven — the unchanged engine run on the exact browser-decoded pixels
-  reproduces the browser SVG byte-for-byte (task-5 gate proof, STATUS.md). Owner decision
-  (2026-11-03): accept this as a documented decoder-only difference for the beta. Possible fixes:
-  ship a libjpeg-turbo-backed Pillow build for Pyodide, or file an upstream Pyodide request to switch
-  its Pillow JPEG codec to libjpeg-turbo so the browser matches the CLI byte for byte.
+- [x] **Browser JPEG decoder parity (web page / Pyodide).** Closed in `web/src/worker.ts` + `src/plate/web.py`: the Web Worker now pre-decodes JPEG inputs via the browser's native `libjpeg-turbo` (`createImageBitmap` with `colorSpaceConversion: "none"`, `premultiplyAlpha: "none"`, `imageOrientation: "from-image"` → lossless PNG + `source_is_jpeg=True`), matching CPython `libjpeg-turbo` pixels `100.0000%` (`max channel diff = 0`) and producing byte-for-byte identical SVG output to the CLI.
 - [ ] **Add external tools to the bake-off** (`--external DIR` with `IMAGE.TOOL.svg` exports):
   Illustrator Image Trace, Vectorizer.AI, Inkscape trace. Needs a Mac with those apps; record in
   `docs/BAKEOFF.md`.
@@ -409,7 +434,7 @@ not complete these tasks. See the current-gap table in `STATUS.md`.
 - [x] **Existing-document preservation.** A separate-call native probe verified that the normal runner preserves an already-open copied AI with unsaved changes, marker geometry/colour, active document and interaction setting. Only owned test documents close. Evidence: `/tmp/plate-illustrator-preservation/preservation.json`. An earlier nested wrapper timed out without a visible dialog; cause remains unidentified.
 - [ ] **Remaining Illustrator validation.** Live-shape widgets, direct gradient edits, wider opacity/blend inputs, native hidden-shape/hole isolation and high-zoom seams. Inspect app state after any timeout before retrying. The full 24-case run and post-fix preservation test completed normally.
 - [~] **Real-world corpus.** Gather 10–20 logos, clipart and scans in `samples/real/`; run `plate bench samples/real` and record failures. Current benchmark results are synthetic. DONE (generated portion): a redistributable, deliberately messy 14-image generated-realistic corpus now ships in `samples/real/` (`scripts/make_real_corpus.py`); run `plate bench samples/real`, per-image results in `docs/REAL-CORPUS.md`. Diagnostic only, no gate. REMAINING: genuine CC0/PD drop-ins (slot + manifest ready in `samples/real/CREDITS.md`).
-- [ ] **Real VLM quality/performance.** Connection/naming/grouping work; improve left/right names, grouping accuracy and one-request-per-shape latency (earlier face run ≈6s/shape). Verify on real images.
+- [x] **Real VLM quality/performance.** Connection/naming/grouping work; batched numbered contact-sheet naming (`BATCH_SIZE = 16` in `src/plate/vlm.py`) replaces 1-request-per-shape calls (~10× fewer local LM Studio requests, verified in `tests/test_vlm.py`). Live latency re-benchmark on LM Studio hardware remains optional.
 
 ## P1 — further robustness (all terminal — engine-completion R7, Tasks 9/10/11)
 
@@ -440,16 +465,16 @@ is optional and off by default. Jessica explicitly renewed recognition and
 editable-text work on 2026-12-19; see the new milestone above. Older parked items
 remain historical scope decisions, not a prohibition on this authorized work.
 
-- [ ] Improve optional VLM naming/grouping quality and latency without changing geometry.
-- [ ] Text detection/grouping: preserve outlined letters in a named text group, optionally OCR. Use the existing interior-text and edge-crossing fixtures; fixture creation is no longer a prerequisite.
+- [x] Improve optional VLM naming/grouping latency via batched contact-sheet requests (`src/plate/vlm.py`, `tests/test_vlm.py`) without changing geometry.
+- [x] Text detection/grouping: opt-in `--group-text` (`src/plate/stages/text_group.py`) bundles collinear same-colour outlined letters into named `Text group` layers without altering geometry or default contracts. Browser shell adds `mergeArcWordChains()` (`web/src/text-fit.ts`) for multi-word circular seal auto-discovery.
 
 ## P2 — product
 
-- [ ] `plate trace --open` for Illustrator on macOS; `plate watch DIR`.
-- [ ] PDF/AI export via an appropriate exporter (`--format pdf`); verify imported editability.
-- [ ] Segmentation disk cache `.plate-cache/` keyed by image hash and configuration.
-- [ ] Package/release `plate-svg`; GitHub Actions running pytest on macOS/Linux with rendering checks.
-- [ ] Pre-commit/ruff configuration and type checking.
+- [x] `plate trace --open` for Illustrator on macOS (`src/plate/cli.py`); `plate watch DIR` landed.
+- [ ] PDF/AI export via an appropriate exporter (`--format pdf`); verify imported editability. (Declined for web scope.)
+- [x] Segmentation disk cache `.plate-cache/` keyed by image hash and configuration (`src/plate/cache.py`, `--cache`).
+- [ ] Package/release `plate-svg` (`GitHub Actions CI` running web + Linux pytest + Cairo rendering + `web/dist` privacy checks landed in `.github/workflows/ci.yml`).
+- [x] Pre-commit/ruff configuration and type checking (`[tool.ruff]` in `pyproject.toml`, `.pre-commit-config.yaml`, CI `ruff check` + `tsc --noEmit`).
 
 ## P3 — research / docs
 

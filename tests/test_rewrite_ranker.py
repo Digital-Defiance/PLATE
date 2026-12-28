@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+pytest.importorskip("pyarrow")
 from scripts.bench_rewrite_ranker import features, fit_ridge, predict
 
 

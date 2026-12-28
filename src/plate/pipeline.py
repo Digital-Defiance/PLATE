@@ -186,12 +186,30 @@ def _build_tree(shapes: list[Shape], roots: list[int], leaves: dict[int, Node], 
     return nodes
 
 
-def run(path: Path | str, cfg: Config | None = None, labels: dict[int, str] | None = None) -> Result:
+def run(
+    path: Path | str,
+    cfg: Config | None = None,
+    labels: dict[int, str] | None = None,
+    *,
+    source_is_jpeg: bool | None = None,
+) -> Result:
     cfg = cfg or Config()
     t0 = time.time()
-    img = load_image(path, cfg)
+    img = load_image(path, cfg, source_is_jpeg=source_is_jpeg)
     H, W = img.alpha.shape
-    seg = segment(img, cfg)
+    cache_hit = False
+    if cfg.cache_dir:
+        from . import cache as seg_cache
+        ckey = seg_cache.segmentation_cache_key(path, cfg, source_is_jpeg=source_is_jpeg)
+        cached = seg_cache.load_segmentation(cfg.cache_dir, ckey, (H, W))
+        if cached is not None:
+            seg = cached
+            cache_hit = True
+        else:
+            seg = segment(img, cfg)
+            seg_cache.save_segmentation(cfg.cache_dir, ckey, seg)
+    else:
+        seg = segment(img, cfg)
     matte_removed = False
     if cfg.remove_background:
         # The background matte and its holes inside the artwork (letter counters)
@@ -407,6 +425,10 @@ def run(path: Path | str, cfg: Config | None = None, labels: dict[int, str] | No
     if groups:
         from . import vlm
         tree = vlm.apply_groups(tree, groups)
+    text_groups = 0
+    if cfg.group_text:
+        from .stages.text_group import group_outlined_text
+        tree, text_groups = group_outlined_text(tree, shapes, (H, W))
     name.assign_names(tree, labels)
 
     svg = emit.write_svg(tree, img.orig_size, cfg.path_precision, cfg.illustrator_layers)
@@ -420,5 +442,9 @@ def run(path: Path | str, cfg: Config | None = None, labels: dict[int, str] | No
         stats["rescued"] = len(rescued.children) if rescued is not None else 0
         stats["absorbed"] = len(absorbed)
         stats["reconnected"] = reconnected
+    if cfg.cache_dir:
+        stats["cache_hit"] = cache_hit
+    if cfg.group_text:
+        stats["text_groups"] = text_groups
     stats["vlm_names"] = len(labels or {})
     return Result(svg, tree, shapes, seg, img, cfg, stats)

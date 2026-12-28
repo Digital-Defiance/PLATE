@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 
 from ..config import Config
 from ..geometry import Prim, fit_circle, raster_prim
-from ..masks import Mask, contains, touches, crop_like, inter_area
+from ..masks import Mask, bbox_neighbours, contains, touches, crop_like, inter_area
 from ..scene import Segmentation, Shape
 from .complete import occludes, try_complete
 
@@ -609,9 +609,13 @@ def build(seg: Segmentation, transparent: np.ndarray, cfg: Config) -> list[int]:
     for parent, sib in groups.items():
         edges: set[tuple[int, int]] = set()
         if cfg.complete_hidden and len(sib) > 1:
+            # sil stays fixed during completion even when full is reconstructed.
+            candidates = bbox_neighbours([shapes[i].sil for i in sib], gap=2)
+            position = {rid: i for i, rid in enumerate(sib)}
             for rid in sorted(sib, key=lambda i: shapes[i].sil.area):
                 R = shapes[rid]
-                C = [shapes[o] for o in sib if o != rid and touches(R.sil, shapes[o].sil, (H, W), 2)]
+                C = [shapes[sib[j]] for j in candidates[position[rid]]
+                     if touches(R.sil, shapes[sib[j]].sil, (H, W), 2)]
                 if R.verified_prim is not None:
                     for c in C:
                         if inter_area(R.full, c.vis) >= 6:
@@ -626,13 +630,16 @@ def build(seg: Segmentation, transparent: np.ndarray, cfg: Config) -> list[int]:
                 for o in comp.above:
                     edges.add((rid, o))
         order = _toposort(sib, edges, shapes)
+        # Completion may have enlarged full masks, so index them after completion.
+        candidates = bbox_neighbours([shapes[i].full for i in order], gap=2)
         # bleed: a shape extends ~1px *only where a later neighbour covers it*, so seams
         # can't show the background through. Free edges are untouched.
         r = int(round(cfg.bleed))
         for pos, rid in enumerate(order):
             R = shapes[rid]
             R.draw = R.full
-            later = [shapes[o] for o in order[pos + 1:] if touches(R.full, shapes[o].full, (H, W), 2)]
+            later = [shapes[order[j]] for j in candidates[pos] if j > pos
+                     and touches(R.full, shapes[order[j]].full, (H, W), 2)]
             if r > 0 and later and R.prim is None:
                 D = R.full.dilated(r, (H, W))
                 cover = np.zeros(D.a.shape, bool)

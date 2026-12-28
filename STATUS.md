@@ -1,5 +1,91 @@
 # STATUS (update this at the end of every work session)
 
+## Research Force combined text export
+
+- The [combined browser run](out/research-force-combined-v1/) applies the
+  heading and tagline in sequence. The final SVG contains both live text runs,
+  including both periods in the tagline. The rendered tagline was inspected
+  against the source. The heading-only export remains available for comparison.
+- The browser smoke now checks each downloaded SVG for the current and all
+  previously applied runs on the same image. Set `PLATE_REQUIRE_COMBINED=1`
+  to fail the run if any apply or download fails.
+- The fitted heading uses Inter and the tagline uses local Helvetica Neue.
+  These exports reference fonts without embedding them. The tagline therefore
+  needs that font installed for matching rendering. In VectorCraft, both runs
+  were edited and saved with SVG text enabled. The [saved copy](out/research-force-combined-v1/vectorcraft-research-force-combined-edited.svg)
+  reopened with both as type layers. Independent visual votes remain outstanding.
+- Python passed before and after the smoke change with 1,098 passed, 11 skipped
+  and 7 expected failures each time. `git diff --check` passed.
+
+## PETROM and VectorCraft curved editing follow-up
+
+- Corrected transformed ellipse bounds. PETROM's tilted O was excluded by
+  the old bounds. Text now also goes above overlapping canvas-colored shapes
+  painted after the last selected outline, with intervening artwork checked.
+- The [four-logo browser run](out/overlap-svg-check-v2/) exported Research Force,
+  Lantern, PETROM and ROMA. Inspected the rendered headings and PETROM. The
+  Commons cases used explicit whole-wordmark selection.
+- In VectorCraft, clicking the curved text baseline with the Type tool enabled
+  editing. The [edited SVG](out/overlap-svg-check-v1/vectorcraft-lantern-edited.svg)
+  reopened as a `LANTERNS` type layer with a retained `textPath`.
+- TypeScript, web build, nested SVG regression and all 346 web tests passed.
+  The Python suite passed before and after the change with 1,093 passed,
+  11 skipped and 7 expected failures each time.
+
+## Editable lettering overlap follow-up, earlier run
+
+- The editor recognizes opaque shapes close to a uniform canvas color as
+  possible painted counters. It places live text above those shapes while
+  continuing to refuse other overlapping artwork. Curved selection admits a
+  small overhang when the glyph centre is inside the selected region.
+- The [local browser evidence](out/overlap-svg-check-v1/) shows successful
+  exports for Research Force, Lantern and ROMA. PETROM remains refused due to
+  overlapping artwork. The Commons cases used explicit whole-wordmark selection.
+  The rendered headings and ROMA were inspected. The color heuristic can
+  misclassify artwork, so visual review remains necessary.
+- TypeScript, the web build, the rendered nested SVG regression and all 346 web
+  unit tests passed. Python passed 1,093 tests, with 11 skipped and 7 expected
+  failures. VectorCraft saved and reopened edited straight Inter text and a
+  curved SVG with a live type layer and retained text path. Direct curved
+  editing remains unverified. See the milestone guide for the heading-only
+  export's poorly traced tagline.
+
+## Layer edit persistence + canvas-click selection, GitHub Actions CI, browser/native JPEG byte parity, `.plate-cache/` & `plate watch`
+
+- **#1 Layer edit export persistence, delete/restore & canvas-click selection (`web/index.html`, `web/src/preview.ts`, `web/src/main.ts`, `web/src/text-editor.ts`):**
+  - Added `serializeCleanSvg()` + `PreviewOptions.onSvgChange` propagating live `#layer-list` mutations (hide/show `display="none"`, solid-fill color picker `fill="#..."`, and non-destructive per-row **Delete / Restore** `[data-layer-delete]` with exact paint-order restoration via `WeakMap` sibling indices) into `DownloadControl`, `PngDownload`, and `TextEditor.syncArtworkSvg()` without discarding detected text proposals or kept runs.
+  - Strips transient preview attributes (`data-layer-highlight`, `data-text-selected`) and zoom transforms (`style.transform = "scale(...)"`) on export while keeping the live DOM untouched.
+  - Added direct **canvas-click layer selection** on `#svg-preview` (yielding cleanly when `TextEditor` is selecting outlines or editing `[data-plate-text]`): clicking a shape opens `details.layers` and ancestor groups, highlights the shape, and selects/scrolls its `.layer-item`.
+- **#2 Automated GitHub Actions CI & privacy guard (`.github/workflows/ci.yml`, `tests/test_ci_workflow.py`):**
+  - Added least-privilege (`contents: read`), version-pinned CI workflow aligned with `deploy-web.yml` (`Node 22.22.2`, `Python 3.12`, `uv 0.9.9`):
+    - **`web` job:** `npm ci`, `tsc --noEmit` + `tsconfig.node.json`, `tsx --test smoke/*.test.ts spike/*.test.ts`, `npm run build`, and an automated `web/dist/` byte-level privacy guard rejecting `/Volumes/`, `/Users/`, `adobe-screenshot`, `plate-fontid`, and `adobe_to_ofl`.
+    - **`python` job:** installs `libcairo2` + `.[dev,render]` (`+ pyarrow`) and runs `python -m pytest -q`. Added `pytest.importorskip("pyarrow")` to offline Parquet script tests so `.[dev,render]`-only environments skip them cleanly.
+- **#3 Closed browser vs native JPEG decoder discrepancy (`web/src/worker.ts`, `src/plate/web.py`, `src/plate/imageio.py`, `src/plate/pipeline.py`):**
+  - Root cause confirmed on `samples/fixtures/research_force_logo.jpeg` (`smooth` + `2×`): Pyodide Pillow's IJG `libjpeg` 9 drifted to `44` shapes / `390` anchors (`SSIM 0.976842`), whereas Chromium's native `libjpeg-turbo` (`createImageBitmap` with `colorSpaceConversion: "none"`, `premultiplyAlpha: "none"`, `imageOrientation: "from-image"` + `OffscreenCanvas`) decodes `100.0000%` identical pixels (`max channel diff = 0`) to CPython `libjpeg-turbo`.
+  - Wired `predecodeJpegWithBrowser()` in `web/src/worker.ts` (with graceful fallback on corrupt JPEGs or Node environments) passing lossless PNG bytes + `source_is_jpeg=True` into `plate.web.convert_bytes` → `pipeline.run` → `imageio.load_image`.
+  - **Measured result in Chromium (`web/smoke/jpeg-parity.mjs`):** **`37` shapes, `343` anchors, `SSIM 0.977210`, `edge_f1 0.999358`, `0` extra / `0` missing pieces**, and **100% byte-for-byte identical SVG** (`SHA-256 4e5bb8b33412f674b49827b02a04d3e8d7a70861e27b62c55cc699e75d01b062`) between Chromium worker and native CLI.
+- **#5 Opt-in `.plate-cache/` segmentation cache & `plate watch` (`src/plate/cache.py`, `src/plate/config.py`, `src/plate/pipeline.py`, `src/plate/cli.py`, `tests/test_cache_and_watch.py`):**
+  - Added SHA-256-keyed, zero-pickle (`allow_pickle=False`), atomic-rename `.npz` stage-1 segmentation cache (`Config.cache_dir`, `--cache [DIR]` defaulting to `.plate-cache`), emitting bit-identical SVGs on cache hits while reusing segmentation across downstream lever sweeps (`simplify`, `group_depth`, etc.) and self-healing corrupt entries.
+  - Added `plate watch DIR [-o OUT] [--interval SEC] [--report] [--once]` polling image files and `.plate.json` sidecar timestamps while ignoring hidden dot-directories.
+- **Verification:**
+  - **Python:** **149/149** passed (`test_cache_and_watch`, `test_ci_workflow`, `test_deploy_workflow`, `test_packaging`, `test_config`, `test_web_config`, `test_web_convert`, `test_web_noise_property`, `test_web_privacy_property`, `test_research_force_logo`, `test_pipeline`, `test_bakeoff`, `test_extended_corpus`, `test_star_and_band_consolidation`).
+  - **Web:** `tsc --noEmit` + `tsconfig.node.json` clean; **346/346** unit tests passing; `web/dist/` rebuilt (`main-G5ENBFCV.js`, `worker-3CDSQ4WY.js`) + refreshed `plate_svg-0.1.0-py3-none-any.whl`; privacy audit **240/240** files **0** hits.
+  - **Chromium E2Es:** `jpeg-parity.mjs`, `preview-controls.mjs`, `rotated-text.mjs`, `found-lines.mjs`, `inline-variable-match.mjs`, and `variable-finder.mjs` all **PASS**.
+- **Follow-up polish (compact welcome, `plate trace --open`, `ruff` + pre-commit):**
+  - Compacted the welcome hero into a single-row header after conversion / for returning visitors (`main[data-compact="true"]` in `web/index.html` + `web/src/main.ts`, persisted via `localStorage["plate-has-converted"]`; verified in `preview-controls.mjs`).
+  - Added `--open` on `plate trace` (`src/plate/cli.py`, launching Adobe Illustrator on macOS if installed or the OS default SVG viewer; unit-tested in `tests/test_cache_and_watch.py`).
+  - Added `[tool.ruff]` (`select = ["E9", "F"]`) in `pyproject.toml`, `.pre-commit-config.yaml`, removed unused `outer_contour` import in `src/plate/stages/primitives.py`, and wired `ruff check` into `.github/workflows/ci.yml`.
+- **#4 One-click example gallery (`web/build.ts`, `web/index.html`, `web/src/main.ts`):**
+  - Bundled 4 owner-generated synthetic demos into `web/dist/examples/` (`badge.png` primitive snapping, `shaded.png` gradient recovery, `overlap.png` hidden completion, `noisy_badge.png` auto denoise) as one-click `[data-example]` gallery tiles (kept `#try-example` intact).
+  - Verified: `tsc --noEmit` + `tsconfig.node.json` clean, **346/346** web unit tests passing, `web/dist/` rebuilt (`main-KVT5ESSQ.js`), privacy audit **243/243** files **0** hits, Chromium E2E `GALLERY DEMO PASS` (`4` tiles, `shaded.png` converted with `3` gradient(s) and compacted welcome).
+- **5-item roadmap wave (docs/hygiene, multi-word curved seals, `--group-text`, batched VLM naming, chromatic accent preservation):**
+  - **#1 Docs & repo hygiene:** Refreshed `README.md` with byte-identical browser/CLI JPEG parity, interactive layer editor, 2,145-family OFL font matching, `--open`, `--cache`, `--group-text`, and `plate watch`; wrote `docs/RESEARCH-FORCE-CASE-STUDY.md`; added `.wrangler/` / `tools/**/.wrangler/` to `.gitignore`.
+  - **#2 Multi-word curved seal auto-discovery (`web/src/text-fit.ts`, `web/smoke/curved-multiword.test.ts`):** Added `mergeArcWordChains()` joining co-circular word chains separated by a word-sized angular gap while guarding against merging opposite arcs or collinear straight lines (**3/3** new unit tests passing).
+  - **#3 Opt-in `--group-text` outlined-lettering grouping (`src/plate/stages/text_group.py`, `src/plate/config.py`, `src/plate/pipeline.py`, `src/plate/cli.py`, `tests/test_text_group.py`):** Bundles collinear same-colour sibling glyph shapes into named `Text group` `<g>` containers without altering geometry, colours, paint order, or default control contracts.
+  - **#4 Batched contact-sheet VLM naming (`src/plate/vlm.py`, `tests/test_vlm.py`):** Replaced 1-request-per-shape calls with numbered grid contact sheets (`BATCH_SIZE = 16`, `#ID` badges), cutting `face.png` mock VLM calls from 8 to **≤2** total (`1` naming batch + `1` grouping call).
+  - **#5 Chromatic accent preservation in k-means (`src/plate/stages/segment.py`, `tests/test_palette_chroma.py`):** Added `_preserve_chromatic_accents()` protecting compact vivid clusters (`C* >= 35`, `dE > 24`) by displacing only genuinely redundant low-chroma pairs (`min(ca, cb) <= 22` or `pair_de <= 18`), leaving flat palettes and the 130-colour mosaic contract untouched.
+  - **Verification:** `ruff check` clean (excluding pre-existing modified `order.py`); **349/349** web unit tests passing; `web/dist/` rebuilt (`main-RLZDMSG5.js`) + refreshed wheel; privacy audit **243/243** files **0** hits; **173/173** targeted Python tests green (`172/173` on full batch before tightening `_preserve_chromatic_accents`, then **32/32** on `test_segment.py` + `test_palette_chroma.py`).
+
 ## Pushed `fa3838f` + interactive web preview polish & extended bakeoff corpus (`0.967` vs VTracer `0.736`)
 
 - **Committed & pushed `fa3838f` (`5c3edfc..fa3838f` on `origin/main`):**
@@ -4886,3 +4972,71 @@ Spike done-definition: MET (amended by owner decision)
 - Full suite had 1,080 passed, 8 skipped, 7 expected failures and one sandbox
   socket permission failure. All four VLM tests passed separately with local
   socket permission. Focused tests and Ruff passed.
+
+## External real-logo spot check
+
+- Retrieved nine pinned Commons SVGs with attribution metadata. Rate limits
+  prevented collecting the rest of the selected files. Only Amazon.com and
+  FedEx met the horizontal two-run criteria. The frozen intrinsic model matched
+  both provisional labels, with FedEx at 0.490 against the 0.5 cutoff.
+- This single-reviewer sample cannot establish accuracy. [Method](docs/REAL-STYLE-GATE-PILOT.md),
+  [source manifest](docs/real-style-gate-sources-v1.json) and
+  [results](out/real-style-gate-v1/results.json) preserve exclusions and provenance.
+- The sandbox suite showed three orbit assertions and a socket permission
+  failure. Orbit tests passed in isolation. The full permitted rerun passed
+  1,085 tests, with 8 skipped and 7 expected failures. The intermittent orbit
+  failure cause remains unverified. No editor behavior changed.
+
+## Roadmap review
+
+- Recommended milestone is reliable editable SVG lettering from the browser
+  through Illustrator reopen. Verify outline ownership and paint order, retain
+  the selected font instance and layout parameters across both apply paths,
+  and test straight and curved live text in the downloaded artifact. The
+  existing native Illustrator checks cover vector artwork.
+- Use full real logos for workflow and blind preference checks. Use known OFL
+  sources for rewrite comparisons and exhaustive native search as a quality
+  reference. Prioritize engine defects that block conversion on the same set.
+- Reviewed current code and existing artifacts. Web typecheck, 346 web tests,
+  79 focused Python tests, and straight and curved Chromium text smokes passed.
+  The eight-sample bench used fewer PLATE anchors in all eight and reported
+  higher SSIM in five. Inspected rendered comparisons for three samples.
+
+## Existing logo fixtures for editable SVG verification
+
+- Put Research Force, Lantern Voting, Edge-crossing type, PLATE identity and
+  ORBIT in the [next roadmap milestone](ROADMAP.md#next-milestone--editable-svg-lettering-on-existing-plate-artwork).
+  These fixtures cover typography, overlapping artwork, and outline fallback.
+- Reran the browser workflow on four annotated Research Force and Lantern
+  regions using a local Google Fonts checkout. All four were read correctly
+  and exported as live SVG text. The Lantern heading exported on a text path.
+  The Research Force tagline's selected traced outlines covered 15.7% of its
+  source ink. The [review](out/repo-logo-workflow-review-v1/review.html) uses
+  approximate masks and reports browser measurements. The Illustrator round
+  trip and before/after artwork assertions are implementation tasks. All 52
+  focused fixture and stroke tests passed.
+
+## Editable text and substitution milestone
+
+- Shared SVG replacement now retains the artwork hierarchy and checks paint
+  order, measured bounds and inherited effects. Bulk and manual serialization
+  preserve word spacing, font axes, weight, stretch and glyph offsets.
+- Automatic selection checks ink colour and line geometry. White counters and
+  edge backgrounds use conservative geometric heuristics. Unsafe proposals
+  remain unselected. The explicit whole-box selection requires user review.
+- The [full-artwork run](out/final-logo-milestone-v10/review.html) exported two
+  of four lines. The [reviewed Commons wordmarks](out/final-logo-milestone-v10/review.html)
+  exported eight of ten with explicit selection. PETROM and ROMA were refused.
+- The [known-font rewrite rerun](out/axis-rewrite-unseen-milestone-v1.json)
+  measured rewrite IoU 0.4742 for the pixel baseline and 0.4625 after axis
+  tuning. The paired interval crossed zero. Keep axis tuning optional.
+- The clean and degraded Research Force traces completed in 7.6 and 167.22
+  seconds under concurrent load. The degraded case remains slow.
+- Illustrator is unavailable. Editable SVG is the delivery target, with
+  browser verification recorded in [the milestone guide](docs/EDITABLE-TEXT-MILESTONE.md).
+- Existing blinded review remains available for independent votes. No
+  independent preferences were collected. Mixed-style breaks remain manual.
+- Final verification passed 1,093 Python tests, with 11 skipped and 7 expected
+  failures. All 346 web tests, typecheck, build, nested SVG regression and
+  manual and bulk browser checks passed. The curve browser check verified
+  fitting and safe refusal. Standalone text-path serialization passed.

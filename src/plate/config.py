@@ -75,6 +75,8 @@ class Config:
     # flat art. Fractions still track work_size automatically (resolution-invariance test).
     # --- output ---
     illustrator_layers: bool = True # ids/labels so nested groups show in Illustrator Layers
+    group_text: bool = False        # opt-in classical grouping of collinear same-colour glyph paths
+    cache_dir: str = ""             # opt-in folder for cached stage-1 segmentations (e.g. ".plate-cache")
 
     def merged(self, **overrides) -> "Config":
         valid = {f.name for f in fields(self)}

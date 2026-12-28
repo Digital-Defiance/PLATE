@@ -1,5 +1,6 @@
 import pytest
 
+pytest.importorskip("pyarrow")
 from scripts.build_blind_typography_review import sample_cases
 from scripts.score_blind_typography_review import tally
 

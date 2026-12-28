@@ -110,6 +110,12 @@ export interface PreviewOptions {
   elements?: PreviewElements;
   /** Object-URL API for the source `<img>`; defaults to the global `URL`. */
   objectUrl?: ObjectUrlApi;
+  /**
+   * Fired whenever an interactive layer control (hide/show, recolor, delete/restore)
+   * mutates the live SVG DOM, passing a clean serialized SVG string stripped of
+   * transient preview/highlight attributes.
+   */
+  onSvgChange?: (svg: string) => void;
 }
 
 /** Resolve a usable `document`, erroring clearly in a non-DOM environment. */
@@ -209,6 +215,71 @@ function solidHexColor(raw: string | null | undefined): string | null {
   return null;
 }
 
+/** Serialize an `<svg>` element while stripping transient UI attributes & zoom transforms. */
+export function serializeCleanSvg(svgRoot: Element): string {
+  const clone = (typeof svgRoot.cloneNode === "function"
+    ? svgRoot.cloneNode(true)
+    : svgRoot) as Element;
+  if (clone !== svgRoot) {
+    clone.removeAttribute?.("data-layer-highlight");
+    clone.removeAttribute?.("data-text-selected");
+    const rootStyle = (clone as unknown as HTMLElement).style;
+    if (rootStyle?.transform) {
+      rootStyle.transform = "";
+      if (!clone.getAttribute("style")?.trim()) {
+        clone.removeAttribute("style");
+      }
+    }
+    if (typeof clone.querySelectorAll === "function") {
+      for (const el of Array.from(clone.querySelectorAll("[data-layer-highlight], [data-text-selected]"))) {
+        el.removeAttribute("data-layer-highlight");
+        el.removeAttribute("data-text-selected");
+      }
+    }
+  }
+  if (typeof XMLSerializer !== "undefined") {
+    return new XMLSerializer().serializeToString(clone);
+  }
+  return (clone as HTMLElement).outerHTML ?? "";
+}
+
+interface LayerBindContext {
+  origParentOrder: WeakMap<Element, { parent: Element; order: number }>;
+  svgToLayerItem: WeakMap<Element, HTMLLIElement>;
+  onMutate: () => void;
+}
+
+/** Record original parent + child index for every element in an SVG subtree. */
+function indexSvgTree(
+  root: Element,
+  origParentOrder: WeakMap<Element, { parent: Element; order: number }>,
+): void {
+  if (!root.children) return;
+  const children: Element[] = Array.from(root.children);
+  children.forEach((child, idx) => {
+    origParentOrder.set(child, { parent: root, order: idx });
+    indexSvgTree(child, origParentOrder);
+  });
+}
+
+/** Re-insert a previously deleted SVG element at its exact original paint-order slot. */
+function restoreDeletedElement(
+  target: Element,
+  origParentOrder: WeakMap<Element, { parent: Element; order: number }>,
+): void {
+  const info = origParentOrder.get(target);
+  if (!info) return;
+  const siblings: Element[] = Array.from(info.parent.children ?? []);
+  const before = siblings.find(
+    (sib) => (origParentOrder.get(sib)?.order ?? Number.POSITIVE_INFINITY) > info.order,
+  );
+  if (before && typeof info.parent.insertBefore === "function") {
+    info.parent.insertBefore(target, before);
+  } else {
+    info.parent.appendChild(target);
+  }
+}
+
 /** Preserve sibling paint order while exposing the actual nested object tree. */
 function buildLayerItem(
   doc: Document,
@@ -217,6 +288,7 @@ function buildLayerItem(
   svgRoot: Element | null = null,
   indexPath: number[] = [layer.order],
   depth = 0,
+  ctx?: LayerBindContext,
 ): HTMLLIElement {
   const item = doc.createElement("li");
   item.className = "layer-item";
@@ -231,7 +303,7 @@ function buildLayerItem(
   kind.className = "layer-kind";
   kind.textContent = LAYER_KIND_LABELS[layer.kind] ?? layer.kind;
 
-  // Optional interactive controls (highlight, hide/show, recolor) when backed by a live SVG DOM.
+  // Optional interactive controls (highlight, hide/show, recolor, delete/restore) when backed by a live SVG DOM.
   const target = findSvgElementByPath(svgRoot, indexPath);
   const interactive = Boolean(
     target &&
@@ -240,14 +312,16 @@ function buildLayerItem(
   );
   const controls = interactive ? doc.createElement("span") : null;
   if (controls && target) {
+    ctx?.svgToLayerItem.set(target, item);
     controls.className = "layer-controls";
+    const initiallyHidden = target.getAttribute("display") === "none";
     const toggle = doc.createElement("button");
     toggle.type = "button";
     toggle.className = "layer-toggle";
     toggle.setAttribute("data-layer-toggle", "");
-    toggle.setAttribute("aria-pressed", "true");
+    toggle.setAttribute("aria-pressed", String(!initiallyHidden));
     toggle.setAttribute("aria-label", `Toggle visibility of ${layer.name}`);
-    toggle.textContent = "Show";
+    toggle.textContent = initiallyHidden ? "Hidden" : "Show";
     toggle.addEventListener("click", (ev) => {
       ev.stopPropagation();
       ev.preventDefault();
@@ -256,6 +330,7 @@ function buildLayerItem(
       toggle.textContent = visible ? "Show" : "Hidden";
       if (visible) target.removeAttribute("display");
       else target.setAttribute("display", "none");
+      ctx?.onMutate();
     });
     controls.appendChild(toggle);
 
@@ -270,13 +345,48 @@ function buildLayerItem(
       picker.addEventListener("click", (ev) => ev.stopPropagation());
       picker.addEventListener("input", () => {
         target.setAttribute("fill", picker.value);
+        ctx?.onMutate();
       });
       controls.appendChild(picker);
     }
 
+    if (ctx && typeof target.remove === "function") {
+      const delBtn = doc.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "layer-delete";
+      delBtn.setAttribute("data-layer-delete", "");
+      delBtn.setAttribute("aria-pressed", "false");
+      delBtn.setAttribute("aria-label", `Delete ${layer.name}`);
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        const isDeleted = delBtn.getAttribute("aria-pressed") === "true";
+        if (!isDeleted) {
+          target.removeAttribute("data-layer-highlight");
+          target.remove();
+          delBtn.setAttribute("aria-pressed", "true");
+          delBtn.setAttribute("aria-label", `Restore ${layer.name}`);
+          delBtn.textContent = "Restore";
+          item.setAttribute("data-layer-deleted", "true");
+        } else {
+          restoreDeletedElement(target, ctx.origParentOrder);
+          delBtn.setAttribute("aria-pressed", "false");
+          delBtn.setAttribute("aria-label", `Delete ${layer.name}`);
+          delBtn.textContent = "Delete";
+          item.removeAttribute("data-layer-deleted");
+        }
+        ctx.onMutate();
+      });
+      controls.appendChild(delBtn);
+    }
+
     const setHighlight = (on: boolean) => {
-      if (on) target.setAttribute("data-layer-highlight", "true");
-      else target.removeAttribute("data-layer-highlight");
+      if (on || item.getAttribute("data-layer-selected") === "true") {
+        target.setAttribute("data-layer-highlight", "true");
+      } else {
+        target.removeAttribute("data-layer-highlight");
+      }
     };
     item.addEventListener("mouseenter", () => setHighlight(true));
     item.addEventListener("mouseleave", () => setHighlight(false));
@@ -315,7 +425,9 @@ function buildLayerItem(
   list.className = "layer-children";
   list.setAttribute("aria-label", `${layer.name} contents`);
   for (const child of children) {
-    list.appendChild(buildLayerItem(doc, child, expandAll, svgRoot, [...indexPath, child.order], depth + 1));
+    list.appendChild(
+      buildLayerItem(doc, child, expandAll, svgRoot, [...indexPath, child.order], depth + 1, ctx),
+    );
   }
   group.appendChild(list);
   item.appendChild(group);
@@ -332,17 +444,26 @@ export class Preview {
   private readonly doc: Document;
   private readonly els: PreviewElements;
   private readonly objectUrl: ObjectUrlApi;
+  private readonly onSvgChange: ((svg: string) => void) | undefined;
 
   /** The live source object URL, tracked so it can be revoked (no blob leaks). */
   private sourceUrl: string | null = null;
   private zoomWired = false;
+  private canvasClickWired = false;
   private syncScrollLock = false;
+  private currentZoom = 1;
+  private origParentOrder = new WeakMap<Element, { parent: Element; order: number }>();
+  private svgToLayerItem = new WeakMap<Element, HTMLLIElement>();
+  private selectedLayerItem: HTMLLIElement | null = null;
+  private selectedSvgTarget: Element | null = null;
 
   constructor(options: PreviewOptions = {}) {
     this.doc = resolveDocument(options.document);
     this.els = options.elements ?? resolvePreviewElements(this.doc);
     this.objectUrl = resolveObjectUrl(options.objectUrl);
+    this.onSvgChange = options.onSvgChange;
     this.wireZoomControls();
+    this.wireCanvasSelection();
   }
 
   private wireZoomControls(): void {
@@ -356,6 +477,7 @@ export class Preview {
     this.zoomWired = true;
     const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>("button[data-zoom]"));
     const applyZoom = (zoom: number) => {
+      this.currentZoom = zoom;
       for (const b of buttons) b.setAttribute("aria-pressed", String(Number(b.dataset.zoom) === zoom));
       for (const pane of [srcPane, svgPane]) {
         pane.setAttribute("data-zoomed", zoom > 1 ? "true" : "false");
@@ -385,6 +507,80 @@ export class Preview {
     syncScroll(svgPane, srcPane);
   }
 
+  /** Clicking a shape directly on `#svg-preview` opens and selects its row in `#layer-list`. */
+  private wireCanvasSelection(): void {
+    if (this.canvasClickWired) return;
+    const svgPane = this.els.svgPreview;
+    if (typeof svgPane.addEventListener !== "function") return;
+    this.canvasClickWired = true;
+    svgPane.addEventListener("click", (event) => {
+      const target = event.target as Element | null;
+      if (!target) return;
+      // Yield to TextEditor when editing live text or actively selecting outlines for a text box.
+      if (typeof target.closest === "function" && target.closest("[data-plate-text]")) return;
+      if (
+        typeof this.els.sourcePreview.querySelector === "function" &&
+        this.els.sourcePreview.querySelector(".text-overlay > rect")
+      ) {
+        return;
+      }
+      let cur: Element | null = target;
+      while (cur && cur !== svgPane) {
+        const row = this.svgToLayerItem.get(cur);
+        if (row) {
+          if (this.selectedLayerItem === row) {
+            this.clearLayerSelection();
+          } else {
+            this.selectLayerTarget(cur, row);
+          }
+          return;
+        }
+        cur = cur.parentElement;
+      }
+      this.clearLayerSelection();
+    });
+  }
+
+  private clearLayerSelection(): void {
+    if (this.selectedLayerItem) {
+      this.selectedLayerItem.removeAttribute("data-layer-selected");
+      this.selectedLayerItem = null;
+    }
+    if (this.selectedSvgTarget) {
+      this.selectedSvgTarget.removeAttribute("data-layer-highlight");
+      this.selectedSvgTarget = null;
+    }
+  }
+
+  private selectLayerTarget(svgEl: Element, row: HTMLLIElement): void {
+    this.clearLayerSelection();
+    this.selectedLayerItem = row;
+    this.selectedSvgTarget = svgEl;
+    row.setAttribute("data-layer-selected", "true");
+    svgEl.setAttribute("data-layer-highlight", "true");
+    if (typeof this.doc.querySelector === "function") {
+      const outer = this.doc.querySelector<HTMLDetailsElement>("details.layers");
+      if (outer) outer.open = true;
+    }
+    let anc: HTMLElement | null = row.parentElement;
+    while (anc && anc !== this.els.layerList) {
+      if (anc.localName === "details") {
+        (anc as HTMLDetailsElement).open = true;
+      }
+      anc = anc.parentElement;
+    }
+    if (typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  private emitSvgChange(): void {
+    if (!this.onSvgChange || typeof this.els.svgPreview.querySelector !== "function") return;
+    const svgRoot = this.els.svgPreview.querySelector("svg");
+    if (!svgRoot) return;
+    this.onSvgChange(serializeCleanSvg(svgRoot));
+  }
+
   /**
    * Render a conversion result beside its source image (Requirement 7.1-7.3,
    * 7.6). Fills the source pane (`<img>` over the uploaded bytes), the SVG pane
@@ -412,6 +608,7 @@ export class Preview {
    * call repeatedly.
    */
   clear(): void {
+    this.clearLayerSelection();
     this.revokeSourceUrl();
     this.els.sourcePreview.replaceChildren();
     this.els.svgPreview.replaceChildren();
@@ -461,7 +658,12 @@ export class Preview {
   private renderSvg(svg: string): void {
     // The SVG is the engine's trusted output (not user-authored HTML); render
     // it as markup so the browser parses the vector document natively.
+    this.clearLayerSelection();
     this.els.svgPreview.innerHTML = svg;
+    if (this.currentZoom > 1 && typeof this.els.svgPreview.querySelector === "function") {
+      const svgEl = this.els.svgPreview.querySelector<HTMLElement>("svg");
+      if (svgEl?.style) svgEl.style.transform = `scale(${this.currentZoom})`;
+    }
   }
 
   /**
@@ -470,6 +672,8 @@ export class Preview {
    * paint order from the glue, so entries are rendered in array order.
    */
   private renderLayers(layers: readonly LayerInfo[]): void {
+    this.origParentOrder = new WeakMap();
+    this.svgToLayerItem = new WeakMap();
     if (layers.length === 0) {
       // 7.3: show an empty-state message and render NO layer entries.
       const empty = this.doc.createElement("li");
@@ -484,8 +688,20 @@ export class Preview {
     const svgRoot = typeof this.els.svgPreview.querySelector === "function"
       ? this.els.svgPreview.querySelector("svg")
       : null;
+    if (svgRoot) {
+      indexSvgTree(svgRoot, this.origParentOrder);
+    }
+    const ctx: LayerBindContext | undefined = svgRoot
+      ? {
+          origParentOrder: this.origParentOrder,
+          svgToLayerItem: this.svgToLayerItem,
+          onMutate: () => this.emitSvgChange(),
+        }
+      : undefined;
     const expandAll = layers.reduce((total, layer) => total + objectCount(layer), 0) <= 30;
-    const items = layers.map((layer) => buildLayerItem(this.doc, layer, expandAll, svgRoot, [layer.order]));
+    const items = layers.map((layer) =>
+      buildLayerItem(this.doc, layer, expandAll, svgRoot, [layer.order], 0, ctx),
+    );
     this.els.layerList.replaceChildren(...items);
   }
 

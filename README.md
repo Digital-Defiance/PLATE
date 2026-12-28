@@ -39,17 +39,27 @@ P, transparent counters and registration strokes test the structure PLATE recove
 ## In the browser (beta)
 
 A free, static web page runs the **unchanged** PLATE engine entirely in your browser via Pyodide
-(CPython compiled to WebAssembly) in a Web Worker: drop a PNG or JPG, pick a preset or adjust a few
-levers, and download the same layered, Illustrator-friendly SVG the CLI produces. It starts on the `smooth` preset, so compare it with `plate trace --preset smooth`. The image never
-leaves your device — there is no server and no upload. The CLI stays the source of truth and remains
-the tool for batch work and local LM Studio naming.
+(CPython compiled to WebAssembly) in a Web Worker: drop a PNG or JPG (or click one of the four built-in
+example tiles), pick a preset or adjust a few levers, and download the same layered,
+Illustrator-friendly SVG (or high-DPI PNG) the CLI produces. The image never leaves your device —
+there is no server and no upload. The CLI stays the source of truth and remains the tool for batch
+work, folder watch mode and local LM Studio naming.
 
-The browser shell ships from the repo's `/web` folder via a GitHub Pages workflow; it is **beta**.
-PNG output is byte-identical to the CLI. JPEG output can differ because Pyodide's Pillow decodes JPEG
-with a different library (IJG libjpeg 9) than the CPython wheels (libjpeg-turbo), so the decoded
-pixels differ before the engine runs; this is a documented decoder-only difference, tracked in
-[ROADMAP.md](ROADMAP.md) (browser JPEG decoder parity). The Phase 1 spike that proved engine
-import, package load, per-scene timing and SVG equivalence is recorded in `STATUS.md`.
+The browser shell ships from the repo's `/web` folder via GitHub Pages (with automated CI and a
+byte-level `web/dist/` privacy guard in `.github/workflows/ci.yml`):
+- **Byte-identical PNG and JPEG parity with the CLI** — JPEG uploads are pre-decoded in the worker via
+  the browser's native `libjpeg-turbo` (`createImageBitmap` with `colorSpaceConversion: "none"`,
+  `imageOrientation: "from-image"`) before entering Pyodide, eliminating Pyodide Pillow's IJG `libjpeg` 9
+  chroma drift (see [`docs/RESEARCH-FORCE-CASE-STUDY.md`](docs/RESEARCH-FORCE-CASE-STUDY.md)).
+- **Interactive SVG layer editor** — hover or click any shape on the SVG canvas to jump to its layer
+  row; toggle visibility, recolor solid fills live, non-destructively delete/restore stray objects at
+  their exact paint-order index, and inspect with synchronized `1× / 2× / 4×` zoom. Every layer edit
+  persists cleanly into downloaded `.svg` and `.png` files.
+- **Local OCR & free Google/OFL font reconstruction** — auto-discovers horizontal, tilted (`±45°`) and
+  curved (`<textPath>`) lettering locally in the browser, matches against **2,145 free Google/OFL font
+  families** (`584` variable families across `2,728` `(wght, wdth)` presets + `1,561` static OFL
+  families), refines variable axes inline against source pixels, and replaces traced letter outlines
+  with live editable SVG `<text>` / `<textPath>` layers.
 
 ## What PLATE covers
 
@@ -64,7 +74,7 @@ editable objects are three different levels of success.
 | Thin lines and outlines | Straight round-capped marks, selected open curves and circular/elliptical loops become strokes. Branched networks, touching same-colour details, other caps/joins and variable-width/dashed strokes lack comprehensive coverage. |
 | Gradients | Linear/radial fills and some supported occlusions work. Clamped/nonlinear ramps, general elliptical/focal gradients and complex decorated shading remain incomplete; mesh/conic gradients are outside current coverage. |
 | Transparency | Hard cutouts and tested flat-opacity regions work. Soft shadows, feathering, spatially varying alpha and blend effects are not broadly validated. |
-| Lettering | Traced outlines can remain editable paths. Original fonts, live text, reading order and semantic letter grouping are not recovered reliably. |
+| Lettering | Classical CLI tracing emits editable vector paths (with optional `--group-text` semantic grouping of collinear/arc glyph runs). In the browser shell, opt-in local OCR + geometry matching against 2,145 free Google/OFL families can replace straight, tilted and curved lines with live SVG `<text>` / `<textPath>` layers. Exact proprietary source fonts are not bundled. |
 | Tiny, noisy or low-contrast art | A controlled [78-case sweep](docs/ROBUSTNESS.md) measures per-object detail/topology: 70/78 pass, including all 36 core cases; 8 stress cases still fail. Tiny markers/hairlines, stronger blur and low contrast remain limits of current defaults. |
 | PNG decoding / colour | All 15 legal static colour/depth combinations are tested with Adam7, tRNS and palette alpha. Channels normalize to 8-bit RGBA. ICC/gamma colour transforms remain unimplemented; APNG uses only the default/first image. See [PNG coverage and policy](docs/PNG-COVERAGE.md). |
 | Photos, textures and painterly artwork | Outside the current editable-object quality claim; these are not the intended launch use case. |
@@ -121,6 +131,16 @@ plate doctor --vlm-url http://localhost:1234/v1
 ```bash
 # one image -> one layered SVG (+ an HTML report comparing source vs SVG, the layer tree, and metrics)
 plate trace logo.png -o logo.svg --report
+
+# open the traced SVG immediately in Adobe Illustrator (macOS) or the default viewer
+plate trace logo.png --open
+
+# cache stage-1 segmentations in .plate-cache/ for fast downstream lever sweeps, or group outlined text
+plate sweep art.png simplify 0.4 0.8 1.6 --cache
+plate trace logo.png --group-text
+
+# watch a folder and auto-convert new or modified images (and .plate.json sidecars)
+plate watch ./incoming -o ./svgs --cache
 
 # presets tuned for different artwork
 plate trace art.jpg --preset illustration        # logo | illustration | lineart | max | compact | smooth

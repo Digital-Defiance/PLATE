@@ -7,6 +7,8 @@ dist/
 build/
 out/
 .plate-cache/
+.wrangler/
+tools/**/.wrangler/
 .DS_Store
 # web/ frontend tooling (keep package-lock.json; ignore installed deps)
 node_modules/

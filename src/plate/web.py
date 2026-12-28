@@ -168,7 +168,7 @@ def _work_resized(im: Image.Image, work_size: int) -> Image.Image:
     return im
 
 
-def check_noise(data: bytes, filename: str) -> dict:
+def check_noise(data: bytes, filename: str, *, source_is_jpeg: bool = False) -> dict:
     """Cheap pre-check so the UI can warn about compressed/noisy JPEGs before a
     full conversion, using the engine's own estimators and trigger.
 
@@ -188,14 +188,14 @@ def check_noise(data: bytes, filename: str) -> dict:
     # throwaway file so the noisy decision matches load_image byte for byte. In the
     # browser this temp path lives in Pyodide MEMFS (never touches disk); here and
     # there it is removed before returning so no uploaded image persists.
-    ext = (Path(filename).suffix or ".png").lstrip(".").lower() or "png"
+    ext = "png" if source_is_jpeg else ((Path(filename).suffix or ".png").lstrip(".").lower() or "png")
     tmp = tempfile.NamedTemporaryFile(prefix="plate-noise-", suffix=f".{ext}", delete=False)
     tmp_path = Path(tmp.name)
     try:
         tmp.write(data)
         tmp.close()
         im = open_rgba(tmp_path)
-        jpeg = _is_jpeg(tmp_path)
+        jpeg = True if source_is_jpeg else _is_jpeg(tmp_path)
         im = _work_resized(im, cfg.work_size)
         arr = np.asarray(im)
         rgb, alpha = arr[..., :3].copy(), arr[..., 3].copy()
@@ -252,7 +252,12 @@ def _summarise_layers(nodes: list) -> list[dict]:
     return layers
 
 
-def convert_bytes(data: bytes, filename: str, overrides: dict | None = None) -> dict:
+def convert_bytes(
+    data: bytes,
+    filename: str,
+    overrides: dict | None = None,
+    source_is_jpeg: bool = False,
+) -> dict:
     """Convert raw uploaded image bytes to a layered SVG, running the *unchanged*
     engine exactly as the CLI does so the result is byte-identical for the same
     input and config. This is the single entry point the browser worker calls.
@@ -260,7 +265,11 @@ def convert_bytes(data: bytes, filename: str, overrides: dict | None = None) -> 
     ``data`` are the accepted image bytes; ``filename`` carries a recognised image
     extension (``.png``/``.jpg``/``.jpeg``, case-insensitive) which selects the
     MEMFS target ``/input.<ext>``; ``overrides`` is the UI settings map resolved by
-    :func:`build_config` (defaults -> preset -> clamped levers).
+    :func:`build_config` (defaults -> preset -> clamped levers). When the browser
+    worker pre-decodes a JPEG via the browser's native ``libjpeg-turbo`` into a
+    lossless PNG buffer (avoiding Pyodide Pillow's IJG ``libjpeg`` 9 drift), it sets
+    ``source_is_jpeg=True`` so JPEG-keyed bilateral denoise and ``jpeg_edges`` run
+    identically to the CLI.
 
     Returns a JSON-serialisable dict with exactly ``{"svg", "stats", "layers",
     "warnings"}``: ``svg`` is the exact text ``emit.write_svg`` produced; ``stats``
@@ -282,7 +291,7 @@ def convert_bytes(data: bytes, filename: str, overrides: dict | None = None) -> 
     cfg = build_config(overrides)
 
     warnings: list[str] = []
-    noise = check_noise(data, filename)
+    noise = check_noise(data, filename, source_is_jpeg=source_is_jpeg)
     if "error" not in noise and noise.get("jpeg") and noise.get("noisy"):
         warnings.append(BETA_JPEG_WARNING)
 
@@ -290,13 +299,18 @@ def convert_bytes(data: bytes, filename: str, overrides: dict | None = None) -> 
     # pipeline.run runs exactly as on the CLI. In the browser this lives in Pyodide
     # MEMFS and never touches disk; here it is a throwaway temp file. Removed in the
     # finally on every path so no uploaded image persists.
-    tmp = tempfile.NamedTemporaryFile(prefix="plate-input-", suffix=f".{ext}", delete=False)
+    tmp_ext = "png" if source_is_jpeg else ext
+    tmp = tempfile.NamedTemporaryFile(prefix="plate-input-", suffix=f".{tmp_ext}", delete=False)
     tmp_path = Path(tmp.name)
     try:
         tmp.write(data)
         tmp.close()
         from . import pipeline  # imported here so plate.web stays importable without the full engine
-        result = pipeline.run(tmp_path, cfg)
+        result = pipeline.run(
+            tmp_path,
+            cfg,
+            source_is_jpeg=True if source_is_jpeg else None,
+        )
     finally:
         try:
             tmp.close()

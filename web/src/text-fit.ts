@@ -3,7 +3,7 @@ import { canPositionLatin } from "./lettering-unicode.js";
 
 /** Browser-local raster measurements for a single selected line, straight or curved. */
 export interface Region { x: number; y: number; width: number; height: number }
-export interface FontChoice { family: string; weight: string; style?: "normal" | "italic"; stretch?: number }
+export interface FontChoice { family: string; weight: string; style?: "normal" | "italic"; stretch?: number; variations?: string }
 export interface TextStyle extends FontChoice { size: number; tracking: number; wordSpacing?: number }
 export interface TextFit extends TextStyle {
   x: number; baseline: number; score: number; offsets: number[];
@@ -1450,6 +1450,68 @@ export interface LineCandidate {
  * in each, and chains neighbours of similar size that lie along a line or circle.
  * Callers confirm each proposal by reading it.
  */
+export interface ChainPiece { cx: number; cy: number; x0: number; y0: number; x1: number; y1: number; size: number; area: number; fill: number; layer: number }
+export interface LineChain { members: ChainPiece[]; size: number; model: "line" | "circle" }
+
+/**
+ * Join separate word chains that sit along the same circular seal/badge arc with
+ * a word-sized angular gap, without turning straight lines into giant arcs.
+ */
+export function mergeArcWordChains(found: LineChain[]): LineChain[] {
+  const result = found.map(c => ({ ...c, members: [...c.members] }));
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let i = 0; i < result.length; i++) {
+      for (let j = i + 1; j < result.length; j++) {
+        const A = result[i]!, B = result[j]!;
+        if (A.model !== "circle" && B.model !== "circle") continue;
+        if (Math.max(A.size, B.size) / Math.min(A.size, B.size) > 1.5) continue;
+        const size = Math.max(A.size, B.size);
+        const all = [...A.members, ...B.members];
+        if (all.length < 4) continue;
+        const P = all.map(m => [m.cx, m.cy]);
+        const fit = circleFit(P);
+        if (!fit || fit.r < 1.5 * size || fit.r > 60 * size) continue;
+        const maxRadialErr = Math.max(...P.map(p => Math.abs(Math.hypot(p[0]! - fit.cx, p[1]! - fit.cy) - fit.r)));
+        if (maxRadialErr > 0.35 * size) continue;
+        // Guard against merging nearly-collinear straight words into a huge shallow circle.
+        const mx = P.reduce((s, p) => s + p[0]!, 0) / P.length;
+        const my = P.reduce((s, p) => s + p[1]!, 0) / P.length;
+        let sxx = 0, syy = 0, sxy = 0;
+        for (const p of P) {
+          sxx += (p[0]! - mx) ** 2;
+          syy += (p[1]! - my) ** 2;
+          sxy += (p[0]! - mx) * (p[1]! - my);
+        }
+        sxx /= P.length; syy /= P.length; sxy /= P.length;
+        const lineRms = Math.sqrt(Math.max(0, (sxx + syy) / 2 - Math.hypot((sxx - syy) / 2, sxy)));
+        const circleRms = Math.sqrt(P.reduce((s, p) => s + (Math.hypot(p[0]! - fit.cx, p[1]! - fit.cy) - fit.r) ** 2, 0) / P.length);
+        if (!(lineRms > 0.1 * size && circleRms < 0.45 * lineRms)) continue;
+        // Compute minimum angular separation between A's and B's member centres along the circle.
+        const angA = A.members.map(m => Math.atan2(m.cy - fit.cy, m.cx - fit.cx));
+        const angB = B.members.map(m => Math.atan2(m.cy - fit.cy, m.cx - fit.cx));
+        let minDelta = Math.PI * 2;
+        for (const a of angA) {
+          for (const b of angB) {
+            let d = Math.abs(a - b) % (Math.PI * 2);
+            if (d > Math.PI) d = Math.PI * 2 - d;
+            if (d < minDelta) minDelta = d;
+          }
+        }
+        const gapArc = minDelta * fit.r;
+        const maxGap = A.members.length >= 3 && B.members.length >= 3 ? 4.5 * size : 2.8 * size;
+        if (gapArc > maxGap) continue;
+        result[i] = { members: all, size: median(all.map(m => m.size)), model: "circle" };
+        result.splice(j, 1);
+        merged = true;
+        break outer;
+      }
+    }
+  }
+  return result;
+}
+
 export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCandidate[] {
   const iw = image.naturalWidth, ih = image.naturalHeight;
   if (!iw || !ih) return [];
@@ -1667,7 +1729,8 @@ export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCan
       }
     }
   }
-  for (const { members, size, model } of found) {
+  const arcMerged = mergeArcWordChains(found);
+  for (const { members, size, model } of arcMerged) {
     const cv = (v: number[]) => { const m = v.reduce((t, x) => t + x, 0) / v.length; return Math.sqrt(v.reduce((t, x) => t + (x - m) ** 2, 0) / v.length) / Math.max(1e-6, m); };
     const uniform = cv(members.map(m => m.area)) < 0.08 && cv(members.map(m => m.fill)) < 0.08;
     const pad = 0.45 * size;

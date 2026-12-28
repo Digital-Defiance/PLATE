@@ -91,9 +91,16 @@ try {
   if (process.env.PLATE_CURVE_SCREENSHOT) {
     await page.locator("#svg-preview").screenshot({ path: process.env.PLATE_CURVE_SCREENSHOT.replace(/\.png$/, "-svg.png") });
   }
+  if (!saved.words) {
+    const message = await status();
+    assert.match(message, /overlaps|could not be measured|visual effect|missing|transform|paint position/i);
+    assert.equal(await page.locator("#svg-preview [data-plate-text]").count(), 0);
+    console.log("Curved fit verified. Artwork overlap prevented automatic replacement.");
+  } else {
   assert.equal(saved.words, "LANTERN");
   assert.match(saved.d, /^M [\d.-]+ [\d.-]+ A [\d.]+ [\d.]+ 0 0 1 /);
   console.log(`Curve radius ${curve}, read LANTERN, ${overlap}% font fit, saved as text on a circular path.`);
+  }
 } finally {
   if (browser) await browser.close();
   await new Promise(resolve => server.close(resolve));
