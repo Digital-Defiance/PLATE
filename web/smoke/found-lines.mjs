@@ -57,6 +57,7 @@ try {
   if (process.env.PLATE_LINES_SOURCE) await writeFile(process.env.PLATE_LINES_SOURCE, Buffer.from(png, "base64"));
   await page.locator("#file-input").setInputFiles({ name: "lantern.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await page.locator("#text-editor").waitFor({ timeout: 300000 });
+  await page.locator("#text-editor > details > summary").click();
   console.log("Converted the transparent Lantern logo.");
   const input = name => page.locator(`[data-text="${name}"]`);
   const status = () => page.locator("#text-editor [data-text-status]").textContent();

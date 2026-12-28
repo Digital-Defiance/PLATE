@@ -11,7 +11,7 @@ license = { file = "LICENSE" }
 authors = [{ name = "Digital Defiance", email = "jessica@digitaldefiance.org" }]
 requires-python = ">=3.10"
 dependencies = [
-  "vtracer>=0.6",
+  "vtracer>=0.6,<1",             # 1.x replaced convert_image_to_svg_py; keeps the bake-off comparable
   "pillow>=10",
   "numpy>=1.26",
   "scipy>=1.11",
@@ -28,7 +28,7 @@ Homepage = "https://github.com/Digital-Defiance/PLATE"
 render = ["cairosvg"]                   # SSIM metrics, reports, `plate bench` (needs libcairo)
 bakeoff = ["cairosvg", "potracer"]      # + pure-Python Potrace comparison tool for `plate bakeoff`
 sam = ["torch", "transformers"]         # optional SAM-family segmenter (not built yet)
-dev = ["pytest", "hypothesis>=6", "ruff", "cairosvg", "potracer", "pyyaml>=6"]
+dev = ["pytest", "pytest-xdist", "hypothesis>=6", "ruff", "cairosvg", "potracer", "pyyaml>=6"]
 
 [project.scripts]
 plate = "plate.cli:main"

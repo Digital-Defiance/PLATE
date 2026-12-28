@@ -43,10 +43,16 @@ import { isNamingEnabled } from "./naming.js";
 /** Engine presets plus the browser small-text recipe (smooth + 2× analysis). */
 export type Preset = NonNullable<PlateConfig["preset"]> | "logo-detail";
 
+/** What a new visitor gets, and what Reset returns to. */
+export const DEFAULT_PRESET: Preset = "smooth";
+
+/** The label for no preset at all: plain engine defaults, which snap more shapes. */
+export const NO_PRESET_LABEL = "Simple shapes";
+
 /** Ordered list of offered presets (drives the dropdown + validation). */
 export const PRESETS: readonly Preset[] = [
-  "logo",
   "smooth",
+  "logo",
   "logo-detail",
   "illustration",
   "lineart",
@@ -57,7 +63,7 @@ export const PRESETS: readonly Preset[] = [
 /** A human-readable label for each preset (the dropdown option text). */
 export const PRESET_LABELS: Record<Preset, string> = {
   logo: "Flat logo",
-  smooth: "Clean JPEG logo",
+  smooth: "Clean lines (recommended)",
   "logo-detail": "Logo with small text (2×, slower)",
   max: "Maximum detail (slower)",
   illustration: "Illustration",
@@ -363,8 +369,8 @@ export type SettingsChangeListener = (config: PlateConfig) => void;
 export interface SettingsPanelOptions {
   /** Document used to create elements; defaults to the global `document`. */
   document?: Document;
-  /** Initial preset to select; defaults to no preset (engine defaults). */
-  initialPreset?: Preset;
+  /** Initial preset; omitted means {@link DEFAULT_PRESET}, explicit `undefined` means engine defaults. */
+  initialPreset?: Preset | undefined;
 }
 
 /**
@@ -379,7 +385,7 @@ export interface SettingsPanelOptions {
  *     preset now owns those levers via the glue). The user then fine-tunes from
  *     there; any control they move is marked touched and emitted on top of the
  *     preset.
- *   - Reset returns to no preset + engine defaults with nothing touched.
+ *   - Reset returns to {@link DEFAULT_PRESET} with nothing touched.
  */
 export class SettingsPanel {
   /** The panel's root element; append this to the shell. */
@@ -398,8 +404,9 @@ export class SettingsPanel {
       );
     }
     this.doc = doc;
+    const initialPreset = "initialPreset" in options ? options.initialPreset : DEFAULT_PRESET;
     this.state = {
-      preset: options.initialPreset,
+      preset: initialPreset,
       numeric: defaultNumeric(),
       boolean: defaultBoolean(),
       touched: noneTouched(),
@@ -409,7 +416,7 @@ export class SettingsPanel {
     const built = this.build();
     this.element = built.root;
     this.controls = built.controls;
-    this.selectPreset(options.initialPreset);
+    this.selectPreset(initialPreset);
   }
 
   /**
@@ -454,18 +461,12 @@ export class SettingsPanel {
   }
 
   /**
-   * Reset to no preset + engine defaults with nothing touched (equivalent to a
-   * fresh panel). Emits a change so the shell's request config follows.
+   * Reset to {@link DEFAULT_PRESET} with nothing touched (equivalent to a fresh
+   * panel). Emits a change so the shell's request config follows.
    */
   reset(): void {
-    this.state.preset = undefined;
-    this.state.numeric = defaultNumeric();
-    this.state.boolean = defaultBoolean();
-    this.state.touched = noneTouched();
     this.state.naming = defaultNaming();
-    this.controls.presetSelect.value = "";
-    this.syncControlsFromState();
-    this.emitChange();
+    this.selectPreset(DEFAULT_PRESET);
   }
 
   /* ---------------------------------------------------------------------- */
@@ -483,15 +484,17 @@ export class SettingsPanel {
     presetSelect.className = "plate-settings__preset";
     presetSelect.id = "plate-preset";
 
-    const noneOption = this.el("option") as HTMLOptionElement;
-    noneOption.value = "";
-    noneOption.textContent = "Balanced — start here";
-    presetSelect.appendChild(noneOption);
     for (const preset of PRESETS) {
       const option = this.el("option") as HTMLOptionElement;
       option.value = preset;
       option.textContent = PRESET_LABELS[preset];
       presetSelect.appendChild(option);
+      if (preset === DEFAULT_PRESET) {
+        const none = this.el("option") as HTMLOptionElement;
+        none.value = "";
+        none.textContent = NO_PRESET_LABEL;
+        presetSelect.appendChild(none);
+      }
     }
     presetSelect.addEventListener("change", () => {
       const value = presetSelect.value;
@@ -503,7 +506,7 @@ export class SettingsPanel {
 
     const note = this.el("p");
     note.className = "plate-settings__note";
-    note.textContent = "Changes update your preview automatically. For logos like Research Force, choose Logo with small text; 2× analysis uses more memory and takes longer.";
+    note.textContent = "Changes update your preview automatically. Simple shapes makes more true circles, rectangles and polygons, with rougher curves. If tiny lettering looks rough, try Logo with small text.";
     root.appendChild(note);
     const tuning = this.el("details");
     tuning.className = "plate-settings__tuning";

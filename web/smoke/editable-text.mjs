@@ -52,6 +52,7 @@ try {
   await page.locator("#text-editor").waitFor({ timeout: 180000 }).catch(async error => {
     throw new Error(`Conversion did not finish. ${await page.locator("#messages").textContent()}`, { cause: error });
   });
+  await page.locator("#text-editor > details > summary").click();
   console.log("Converted the synthetic source.");
   // Preview background: view only, behind both previews.
   const backdrop = () => page.locator("#svg-preview").evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).backgroundImage]);

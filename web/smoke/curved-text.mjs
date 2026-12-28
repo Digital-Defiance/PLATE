@@ -39,6 +39,7 @@ try {
   await page.locator("#text-editor").waitFor({ timeout: 300000 }).catch(async error => {
     throw new Error(`Conversion did not finish. ${await page.locator("#messages").textContent()}`, { cause: error });
   });
+  await page.locator("#text-editor > details > summary").click();
   console.log("Converted the Lantern logo.");
   const input = name => page.locator(`[data-text="${name}"]`);
   const status = () => page.locator("#text-editor [data-text-status]").textContent();

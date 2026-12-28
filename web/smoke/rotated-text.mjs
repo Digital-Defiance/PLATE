@@ -59,6 +59,7 @@ try {
     buffer: Buffer.from(image, "base64"),
   });
   await page.locator("#text-editor").waitFor({ timeout: 180000 });
+  await page.locator("#text-editor > details > summary").click();
   const input = name => page.locator(`[data-text="${name}"]`);
   const status = () => page.locator("#text-editor [data-text-status]").textContent();
 

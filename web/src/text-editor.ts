@@ -427,6 +427,8 @@ export class TextEditor {
       if (!this.shellOpen()) this.finishDrawing();
       this.paint();
       this.mark();
+      // Reading and font matching download large files, so they wait until someone opens the editor.
+      if (this.shellOpen() && this.root) void this.scan();
     }, options);
     this.shell.addEventListener("input", () => {
       this.paint();
@@ -519,7 +521,6 @@ export class TextEditor {
     this.selected.clear();
     this.finishDrawing();
     this.shell.hidden = !result;
-    this.shell.querySelector("details")!.open = true;
     this.set("words", "");
     this.setCurve(0, "");
     this.detection = null;
@@ -537,7 +538,7 @@ export class TextEditor {
     this.showProposals();
     this.showReview();
     this.status("");
-    if (result) void this.scan();
+    if (result && this.shellOpen()) void this.scan();
   }
 
   /**

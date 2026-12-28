@@ -44,6 +44,7 @@ try {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.locator("#file-input").setInputFiles(item.file);
     await page.locator("#text-editor").waitFor({ timeout: 180000 });
+    await page.locator("#text-editor > details > summary").click();
     await page.waitForFunction(() => {
       const progress = document.querySelector("[data-reconstruction-progress]");
       const status = document.querySelector("[data-text-status]")?.textContent ?? "";

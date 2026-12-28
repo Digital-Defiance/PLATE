@@ -5,7 +5,7 @@ publish, and why Digital Defiance believes this is lawful in the United States.
 It is the publisher's own position. It is not legal advice, and no court has
 ruled on this project.
 
-Last reviewed: 2026-12-22
+Last reviewed: 2026-12-28
 
 ## Summary
 
@@ -45,7 +45,7 @@ not save font files. The source is in
 | Font index (`web/fonts/fontid/index.json`, `index.i8.bin`) | Yes. 41,326 styles: 9,122 built from Google Fonts and fonts installed on a Mac, plus 32,204 built from Adobe specimen images. For each style it holds a numeric description of how the lettering looks, stored as 8-bit numbers, with the family and style name. It holds no images and no font files. |
 | Index that includes Adobe specimens | Yes, as part of the index above. The numeric descriptions were computed from specimen images collected from fonts.adobe.com. The images themselves are not published. Results for Adobe fonts link to the family's page on Adobe Fonts. |
 | Adobe specimen images | No |
-| Adobe metadata catalog | Not in this repository. Published on [Hugging Face](https://huggingface.co/datasets/digitaldefiance/typography-substitution-benchmark) (11,817 styles at 1.0.0-rc.2): metadata and source links only. |
+| Adobe metadata catalog | Not in this repository. Published on [Hugging Face](https://huggingface.co/datasets/digitaldefiance/typography-substitution-benchmark) (44,018 styles at 1.0.0-rc.3): metadata and source links only. |
 | Adobe font files | Never collected as files, and not published |
 
 The Hugging Face dataset states that it has no Adobe specimen images or font binaries. Update this table before publishing anything new.

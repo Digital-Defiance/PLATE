@@ -45,6 +45,7 @@ try {
   await page.goto(origin);
   await page.locator("#file-input").setInputFiles(source);
   await page.locator("#text-editor").waitFor({ timeout: 300000 });
+  await page.locator("#text-editor > details > summary").click();
   await page.waitForFunction(() => document.querySelectorAll("#source-preview [data-found]").length >= 1, null, { timeout: 90000 });
   const reviewBtn = page.getByRole("button", { name: /^Review / }).first();
   await reviewBtn.waitFor({ timeout: 30000 });

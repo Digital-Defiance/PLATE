@@ -6,7 +6,7 @@ produced equals the CLI SVG. This script is the CPython side that produces that
 source-of-truth CLI SVG the browser output is compared against.
 
 It runs the UNCHANGED engine exactly as the CLI does — `pipeline.run(path,
-Config())` on the default config, no overrides — and emits a tiny JSON manifest
+load("smooth"))`, the page's default preset, no overrides — and emits a tiny JSON manifest
 the runner loads:
 
     {
@@ -39,7 +39,7 @@ from PIL import Image
 
 # The smoke test measures the UNCHANGED engine; import exactly what the CLI uses.
 from plate.bakeoff import score as bakeoff_score
-from plate.config import Config
+from plate.config import load
 from plate.pipeline import run as pipeline_run
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,9 +54,9 @@ def build_manifest(sample: str) -> dict:
 
     data = image_path.read_bytes()
 
-    # CLI source of truth: the unchanged engine on the default config, exactly as
+    # CLI source of truth: the unchanged engine on the page's default preset, exactly as
     # the browser runs it with no overrides (Requirement 1.2 byte-identical).
-    cli_svg = pipeline_run(image_path, Config()).svg
+    cli_svg = pipeline_run(image_path, load("smooth")).svg
 
     # Composite of the CLI SVG against the source image, so the runner can report
     # the documented Bakeoff_Tolerance fallback band when (for a non-PNG) the SVG

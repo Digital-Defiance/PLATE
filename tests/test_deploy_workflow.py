@@ -156,6 +156,7 @@ def test_deploy_needs_build_so_build_failure_aborts_publish(workflow):
         "deploy must `needs: build` so a failed wheel build never uploads the "
         "artifact and the live site is preserved (Requirement 11.2)"
     )
+    assert "test" in needs, "deploy must `needs: test` so failing tests never reach the live site"
     # Deploy is the job that actually publishes; the artifact upload lives in build.
     build_steps = workflow["jobs"]["build"].get("steps", [])
     uploads = [s for s in build_steps if "upload-pages-artifact" in str(s.get("uses", ""))]

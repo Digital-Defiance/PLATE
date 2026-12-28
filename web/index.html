@@ -247,30 +247,38 @@
         gap: 1.25rem;
       }
 
+      /* The result comes first: downloads, view controls, then source | SVG. */
       .result[data-ready="true"] {
         display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(280px, .75fr);
+        grid-template-columns: minmax(0, 1fr);
         align-items: start;
       }
 
-      .result-previews { display: grid; gap: 1rem; min-width: 0; }
+      .result > .download-row, .result > .preview-backdrop { grid-column: 1 / -1; }
+      /* Stays put (buttons disabled) while a new setting converts, so the previews don't jump. */
+      .result > .download-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+      .result-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; min-width: 0; }
       .result-previews .pane { min-width: 0; }
       .result-previews .preview-body { min-height: 160px; }
+      /* The lettering editor sits beside the previews only while it is open. */
+      @media (min-width: 681px) {
+        .result[data-ready="true"]:has(.text-editor:not([hidden]) > details[open]) { grid-template-columns: minmax(0, 1.35fr) minmax(280px, .75fr); }
+        .result:has(.text-editor:not([hidden]) > details[open]) .result-previews { grid-template-columns: minmax(0, 1fr); }
+      }
       @media (min-width: 1100px) {
-        .result[data-ready="true"] { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px) minmax(0, 1fr); }
-        .result-previews { display: contents; }
-        .result-previews .pane:first-child { grid-column: 1; grid-row: 1; }
-        .result-previews .pane:last-child { grid-column: 3; grid-row: 1; }
-        .text-editor { grid-column: 2; grid-row: 1; }
+        .result[data-ready="true"]:has(.text-editor:not([hidden]) > details[open]) { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px) minmax(0, 1fr); }
+        .result:has(.text-editor:not([hidden]) > details[open]) .result-previews { display: contents; }
+        .result:has(.text-editor:not([hidden]) > details[open]) .result-previews .pane:first-child { grid-column: 1; grid-row: 3; }
+        .result:has(.text-editor:not([hidden]) > details[open]) .result-previews .pane:last-child { grid-column: 3; grid-row: 3; }
+        .text-editor:has(> details[open]) { grid-column: 2; grid-row: 3; }
       }
       @media (max-width: 680px) {
-        .result[data-ready="true"] { grid-template-columns: minmax(0, 1fr); }
-        .result-previews { display: contents; }
-        .result-previews .pane:first-child { order: 0; }
+        .result-previews { grid-template-columns: minmax(0, 1fr); }
         .result-previews .pane:first-child .preview-body { min-height: 0; padding: .5rem; }
         .result-previews .pane:first-child img { max-height: 30vh; }
-        .text-editor { order: 1; }
-        .result-previews .pane:last-child { order: 2; }
+        .result:has(.text-editor:not([hidden]) > details[open]) .result-previews { display: contents; }
+        .text-editor:has(> details[open]) { order: 1; }
+        .result:has(.text-editor:not([hidden]) > details[open]) .result-previews .pane:last-child { order: 2; }
         .layers { order: 3; }
         .text-editor > details { padding: .65rem; }
         .text-editor .text-step { margin: .55rem 0; }
@@ -640,6 +648,10 @@
       #preview-status { color: var(--muted); margin: 0; font-size: .86rem; }
       #preview-status:empty { display: none; }
       #result[aria-busy="true"] { opacity: .65; }
+      /* Once there is a result, the introduction makes way for it. */
+      main:has(#result[data-ready="true"]) :is(.welcome, .welcome-steps, .svg-help, .drop-secondary) { display: none; }
+      main:has(#result[data-ready="true"]) .drop-zone { padding: .7rem 1rem; }
+      .summary-hint { color: var(--muted); font-weight: 400; font-size: .85rem; margin-left: .5rem; }
       @media (max-width: 680px) {
         header .tagline { display: none; }
         .welcome { grid-template-columns: 1fr; gap: 1rem; }
@@ -734,12 +746,25 @@
         <div class="messages" id="messages" aria-live="polite"></div>
       </section>
 
-      <!-- Settings panel host: web/src/settings.ts mounts the preset dropdown
-           and the lever sliders/toggles here (web/src/main.ts appends it). -->
-      <section class="settings-host" id="settings-host" aria-label="Conversion settings"></section>
-
       <!-- Result: source | SVG preview + layer list, shown once a result arrives. -->
       <section class="result" id="result" data-ready="false">
+        <div class="download-row" id="download-row" data-ready="false">
+          <label class="png-size">PNG size
+            <select id="png-scale">
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="4">4×</option>
+            </select>
+          </label>
+          <button class="download-button secondary" id="download-png" type="button" disabled>
+            Download PNG
+            <span class="sr-only">(saves as &lt;name&gt;.png)</span>
+          </button>
+          <button class="download-button" id="download-button" type="button" disabled>
+            Download SVG
+            <span class="sr-only">(saves as &lt;name&gt;.svg)</span>
+          </button>
+        </div>
         <div class="preview-backdrop" id="preview-backdrop" role="group" aria-label="Preview background">
           <span>Preview background</span>
           <button type="button" class="swatch swatch-checker" data-backdrop="checker" aria-pressed="true" title="Checkerboard"><span class="sr-only">Checkerboard</span></button>
@@ -768,8 +793,8 @@
         </div>
 
       <div class="pane text-editor" id="text-editor" hidden>
-        <details open>
-          <summary>Edit lettering</summary>
+        <details>
+          <summary>Edit lettering <span class="summary-hint">Replace traced letters with editable text and matched fonts</span></summary>
           <p>Select a line in your image to read it automatically. Correct the words, choose a font, then replace the outlines with editable text.</p>
           <p data-reconstruction-progress aria-live="polite" hidden></p>
           <section class="reconstruction-review" data-reconstruction-review hidden aria-label="Review automatic text reconstruction">
@@ -928,24 +953,10 @@
         </details>
       </section>
 
-
-      <div class="download-row" id="download-row" data-ready="false">
-        <label class="png-size">PNG size
-          <select id="png-scale">
-            <option value="1">1×</option>
-            <option value="2" selected>2×</option>
-            <option value="4">4×</option>
-          </select>
-        </label>
-        <button class="download-button secondary" id="download-png" type="button" disabled>
-          Download PNG
-          <span class="sr-only">(saves as &lt;name&gt;.png)</span>
-        </button>
-        <button class="download-button" id="download-button" type="button" disabled>
-          Download SVG
-          <span class="sr-only">(saves as &lt;name&gt;.svg)</span>
-        </button>
-      </div>
+      <!-- Settings panel host: web/src/settings.ts mounts the preset dropdown
+           and the lever sliders/toggles here (web/src/main.ts appends it).
+           It follows the result, so a finished conversion is the first thing on the page. -->
+      <section class="settings-host" id="settings-host" aria-label="Conversion settings"></section>
     </main>
 
     <!--

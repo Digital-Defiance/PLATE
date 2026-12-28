@@ -40,7 +40,7 @@ P, transparent counters and registration strokes test the structure PLATE recove
 
 A free, static web page runs the **unchanged** PLATE engine entirely in your browser via Pyodide
 (CPython compiled to WebAssembly) in a Web Worker: drop a PNG or JPG, pick a preset or adjust a few
-levers, and download the same layered, Illustrator-friendly SVG the CLI produces. The image never
+levers, and download the same layered, Illustrator-friendly SVG the CLI produces. It starts on the `smooth` preset, so compare it with `plate trace --preset smooth`. The image never
 leaves your device — there is no server and no upload. The CLI stays the source of truth and remains
 the tool for batch work and local LM Studio naming.
 

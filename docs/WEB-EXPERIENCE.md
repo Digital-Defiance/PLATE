@@ -44,9 +44,9 @@ Optional LM Studio naming must remain explicit about the configured endpoint.
 
 | Visible choice | Engine recipe | Purpose |
 |---|---|---|
-| Balanced — start here | Defaults | First attempt without technical decisions |
+| Clean lines (recommended) | smooth | Default since 2026-12-28: clean curves/corners and JPEG-edge treatment |
+| Simple shapes | Defaults | More true circles/rectangles/polygons, rougher curves (was "Balanced") |
 | Flat logo | logo | Simple limited-palette logo |
-| Clean JPEG logo | smooth | Clean curves/corners and JPEG-edge treatment |
 | Logo with small text (2×, slower) | smooth + upscale=2 | Research Force-style fine lettering and strokes |
 | Illustration | illustration | Richer flat artwork |
 | Line art | lineart | Two-color drawing |

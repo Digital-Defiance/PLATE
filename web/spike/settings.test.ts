@@ -23,7 +23,7 @@
  *     glue's blank-vlm_url-is-disabled rule); toggle ON with a non-blank URL
  *     emits a trimmed vlmUrl (+ trimmed vlmModel only when non-empty, never a
  *     model without a URL).
- *   - reset() returns to `{}` (no preset, nothing touched, naming off).
+ *   - reset() returns to the default preset (nothing touched, naming off).
  *
  * Both the pure `stateToConfig` (driven with SettingsState literals) and the
  * `SettingsPanel` (driven through a tiny fake DOM, mirroring warnings.test.ts)
@@ -42,6 +42,8 @@ import { test } from "node:test";
 import type { PlateConfig } from "../src/protocol.js";
 import {
   BOOLEAN_SPECS,
+  DEFAULT_PRESET,
+  NO_PRESET_LABEL,
   NUMERIC_SPECS,
   PRESETS,
   SettingsPanel,
@@ -396,9 +398,9 @@ test("naming with a whitespace-only model drops the model but keeps the URL", ()
 /* SettingsPanel — touched/preset/reset behaviour through the DOM wiring       */
 /* -------------------------------------------------------------------------- */
 
-test("a freshly built panel serialises to {}", () => {
+test("a freshly built panel starts on the default preset", () => {
   const { panel } = buildPanel();
-  assert.deepEqual(panel.toConfig(), {});
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 });
 
 test("moving a numeric slider marks it touched and emits the clamped value", () => {
@@ -406,7 +408,7 @@ test("moving a numeric slider marks it touched and emits the clamped value", () 
   const input = findById(root, "plate-maxColors");
   input.value = "7";
   input.dispatch("input");
-  assert.deepEqual(panel.toConfig(), { maxColors: 7 });
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET, maxColors: 7 });
 });
 
 test("a slider dragged past its max emits the clamped max (engine-sane bound)", () => {
@@ -422,7 +424,7 @@ test("toggling a checkbox marks it touched and emits its boolean", () => {
   const box = findById(root, "plate-removeBackground");
   box.checked = true;
   box.dispatch("change");
-  assert.deepEqual(panel.toConfig(), { removeBackground: true });
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET, removeBackground: true });
 });
 
 test("selecting a preset via the dropdown emits { preset } and not lever values", () => {
@@ -439,7 +441,7 @@ test("selecting a preset clears previously-touched levers", () => {
   const input = findById(root, "plate-simplify");
   input.value = "3.5";
   input.dispatch("input");
-  assert.deepEqual(panel.toConfig(), { simplify: 3.5 });
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET, simplify: 3.5 });
   // Now pick a preset: it owns the levers, so the touched flag is cleared.
   const select = findById(root, "plate-preset");
   select.value = "logo";
@@ -472,6 +474,7 @@ test("enabling naming through the DOM emits a trimmed vlmUrl (+ model)", () => {
   model.dispatch("input");
 
   assert.deepEqual(panel.toConfig(), {
+    preset: DEFAULT_PRESET,
     vlmUrl: "http://localhost:1234/v1",
     vlmModel: "qwen2-vl",
   });
@@ -482,7 +485,7 @@ test("naming URL typed while the toggle is OFF emits nothing", () => {
   const url = findById(root, "plate-vlmUrl");
   url.value = "http://localhost:1234/v1";
   url.dispatch("input");
-  assert.deepEqual(panel.toConfig(), {});
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 });
 
 test("onChange fires with the freshly serialised config on each interaction", () => {
@@ -495,10 +498,10 @@ test("onChange fires with the freshly serialised config on each interaction", ()
   input.dispatch("input");
 
   assert.ok(seen.length >= 1, "listener should fire on a slider move");
-  assert.deepEqual(seen[seen.length - 1], { maxColors: 5 });
+  assert.deepEqual(seen[seen.length - 1], { preset: DEFAULT_PRESET, maxColors: 5 });
 });
 
-test("reset() returns the panel to {} (no preset, nothing touched, naming off)", () => {
+test("reset() returns the panel to the default preset (nothing touched, naming off)", () => {
   const { panel, root } = buildPanel();
 
   // Dirty the panel: preset, a lever, a toggle, and naming.
@@ -514,23 +517,23 @@ test("reset() returns the panel to {} (no preset, nothing touched, naming off)",
   const url = findById(root, "plate-vlmUrl");
   url.value = "http://localhost:1234/v1";
   url.dispatch("input");
-  assert.notDeepEqual(panel.toConfig(), {});
+  assert.notDeepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 
   panel.reset();
-  assert.deepEqual(panel.toConfig(), {});
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 });
 
-test("the reset button wired in the DOM also returns the panel to {}", () => {
+test("the reset button wired in the DOM also returns the panel to the default preset", () => {
   const { panel, root } = buildPanel();
   const input = findById(root, "plate-maxColors");
   input.value = "3";
   input.dispatch("input");
-  assert.notDeepEqual(panel.toConfig(), {});
+  assert.notDeepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 
   const resetButton = root.children.find((c) => c.className === "plate-settings__reset");
   assert.ok(resetButton, "the panel must render a reset button");
   resetButton!.dispatch("click");
-  assert.deepEqual(panel.toConfig(), {});
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 });
 
 
@@ -542,7 +545,7 @@ test("Research Force recipe selects smooth plus 2× analysis and survives fine t
   input.value = "7"; input.dispatch("input");
   assert.deepEqual(panel.toConfig(), { preset: "smooth", upscale: 2, maxColors: 7 });
   panel.reset();
-  assert.deepEqual(panel.toConfig(), {});
+  assert.deepEqual(panel.toConfig(), { preset: DEFAULT_PRESET });
 });
 
 test("preset switches display effective values instead of old slider positions", () => {
@@ -556,4 +559,16 @@ test("preset switches display effective values instead of old slider positions",
   assert.equal(findById(root, "plate-simplify").value, "0.8");
   assert.equal(findById(root, "plate-snapPrimitives").checked, true);
   assert.deepEqual(panel.toConfig(), { preset: "smooth" });
+});
+
+test("the default preset is listed first and Simple shapes still means plain engine defaults", () => {
+  const { panel, root } = buildPanel();
+  const select = findById(root, "plate-preset");
+  assert.equal(DEFAULT_PRESET, "smooth");
+  assert.equal(select.value, DEFAULT_PRESET);
+  assert.deepEqual(select.children.slice(0, 2).map(o => [o.value, o.textContent]),
+    [["smooth", "Clean lines (recommended)"], ["", NO_PRESET_LABEL]]);
+  select.value = "";
+  select.dispatch("change");
+  assert.deepEqual(panel.toConfig(), {});
 });
