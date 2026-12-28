@@ -974,7 +974,10 @@ export class TextEditor {
       const arc = detectArc(img, region);
       if (arc) return unrollArc(img.ownerDocument, region, arc);
       const line = detectStraight(img, region);
-      return line ? lineOcrCanvas(img, region, line.target, line.colour) : null;
+      if (!line) return null;
+      return Math.abs(line.angle) >= 1.5
+        ? rotatedLineOcrCanvas(img, region, line)
+        : lineOcrCanvas(img, region, line.target, line.colour);
     } catch {
       return null;
     }

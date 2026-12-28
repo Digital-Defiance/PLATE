@@ -62,6 +62,15 @@ try {
   const input = name => page.locator(`[data-text="${name}"]`);
   const status = () => page.locator("#text-editor [data-text-status]").textContent();
 
+  // Verify automatic line discovery finds & un-rotates the tilted banner with zero box drawing!
+  await page.waitForFunction(
+    () => Array.from(document.querySelectorAll("#source-preview [data-found]"))
+      .some(n => (n.getAttribute("data-found") || "").includes("DIAGONAL")),
+    null,
+    { timeout: 90000 },
+  );
+  console.log("Auto-discovered tilted line:", await page.locator("#source-preview [data-found]").evaluateAll(ns => ns.map(n => n.getAttribute("data-found"))));
+
   await input("select").click();
   const source = page.locator("#source-preview img");
   await source.scrollIntoViewIfNeeded();

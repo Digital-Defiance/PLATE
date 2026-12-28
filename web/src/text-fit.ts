@@ -1622,16 +1622,21 @@ export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCan
     found.push({ members, size, model: bestModel });
   }
   // Words of one straight line are often separate chains; join chains that sit
-  // side by side on the same line with a word-sized gap between them.
-  const flat = (f: typeof found[number]) => {
-    const ys = f.members.map(m => m.cy), xs0 = f.members.map(m => m.x0), xs1 = f.members.map(m => m.x1);
-    const slope = (() => {
-      const mx = f.members.reduce((t, m) => t + m.cx, 0) / f.members.length;
-      let sxx = 0, sxy = 0;
-      for (const m of f.members) { sxx += (m.cx - mx) ** 2; sxy += (m.cx - mx) * (m.cy - median(ys)); }
-      return sxx > 0 ? sxy / sxx : 0;
-    })();
-    return { y: median(ys), x0: Math.min(...xs0), x1: Math.max(...xs1), slope };
+  // side by side on the same (horizontal or tilted) line with a word-sized gap.
+  const fitChain = (f: typeof found[number]) => {
+    const mx = f.members.reduce((t, m) => t + m.cx, 0) / f.members.length;
+    const my = f.members.reduce((t, m) => t + m.cy, 0) / f.members.length;
+    let sxx = 0, sxy = 0, syy = 0;
+    for (const m of f.members) {
+      const dx = m.cx - mx, dy = m.cy - my;
+      sxx += dx * dx; sxy += dx * dy; syy += dy * dy;
+    }
+    const slope = sxx > 1e-6 ? sxy / sxx : 0;
+    const angle = Math.abs(slope) <= 1.0 ? Math.atan(slope) : Math.PI / 2;
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    const ts = f.members.map(m => (m.cx - mx) * ux + (m.cy - my) * uy);
+    void syy;
+    return { mx, my, ux, uy, slope, t0: Math.min(...ts), t1: Math.max(...ts) };
   };
   let merged = true;
   while (merged) {
@@ -1640,13 +1645,19 @@ export function findLineCandidates(image: HTMLImageElement, limit = 16): LineCan
       for (let j = i + 1; j < found.length; j++) {
         const A = found[i]!, B = found[j]!;
         if (A.model !== "line" || B.model !== "line") continue;
-        const a = flat(A), b = flat(B), size = Math.max(A.size, B.size);
-        if (Math.abs(a.slope) > 0.15 || Math.abs(b.slope) > 0.15) continue;
+        const a = fitChain(A), b = fitChain(B), size = Math.max(A.size, B.size);
+        if (Math.abs(a.slope) > 1.0 || Math.abs(b.slope) > 1.0) continue;
         if (Math.max(A.size, B.size) / Math.min(A.size, B.size) > 1.5) continue;
-        if (Math.abs(a.y - b.y) > 0.35 * size) continue;
-        const gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
-        // Widely tracked taglines can have large word gaps. Require several
-        // aligned letters on both sides before bridging a wider gap.
+        // Require consistent tilt direction (~<=10°) between both words.
+        const dot = Math.abs(a.ux * b.ux + a.uy * b.uy);
+        if (dot < 0.985) continue;
+        // Perpendicular offset of B's centroid from A's line (and vice versa).
+        const perp = Math.abs((b.mx - a.mx) * -a.uy + (b.my - a.my) * a.ux);
+        if (perp > 0.4 * size) continue;
+        // Project all B centers onto A's axis to compute true along-line gap.
+        const bts = B.members.map(m => (m.cx - a.mx) * a.ux + (m.cy - a.my) * a.uy);
+        const bt0 = Math.min(...bts) - size * 0.4, bt1 = Math.max(...bts) + size * 0.4;
+        const gap = Math.max(a.t0 - size * 0.4, bt0) - Math.min(a.t1 + size * 0.4, bt1);
         const maxGap = A.members.length >= 4 && B.members.length >= 4 ? 5.5 : 2.5;
         if (gap > maxGap * size) continue;
         found[i] = { members: [...A.members, ...B.members], size: median([...A.members, ...B.members].map(m => m.size)), model: "line" };

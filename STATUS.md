@@ -1,5 +1,35 @@
 # STATUS (update this at the end of every work session)
 
+## Pushed checkpoint `c7f82ef` + rotated-line auto-discovery & `gemini_pencil` gradient diagnosis
+
+- **#1 Committed & pushed public-safe checkpoint `c7f82ef` (`a4c3fcc..c7f82ef` on `origin/main`):**
+  - 25 self-contained files: variable-axis grid (`2,728` presets / `584` families),
+    static OFL browser index (`6,410` cuts / `1,561` families), `?vec=` geometry
+    handoff across both finders, Canvas2D `fontStretch`, and rotated straight-line
+    text (`±45°`). Left pre-existing unrelated files untouched.
+- **#4 Auto-discovery for tilted straight lines (`web/src/text-fit.ts`, `web/src/text-editor.ts`):**
+  - Generalized `findLineCandidates()` multi-word chain merging from horizontal
+    (`|slope| <= 0.15`) to tilted lines (`|slope| <= 1.0`, `±45°`) using unit-axis
+    direction agreement (`dot >= 0.985`), perpendicular offset (`<= 0.4 * size`),
+    and true along-line word gap.
+  - Updated `TextEditor.readable()` to pass `|angle| >= 1.5°` candidates through
+    `rotatedLineOcrCanvas()`, so diagonal banners are automatically discovered,
+    un-rotated, read, fitted, and proposed with zero box drawing.
+  - Verified: `tsc --noEmit` + `tsc --noEmit -p tsconfig.node.json` clean,
+    **345/345** web unit tests (`2.92s`), rebuilt `web/dist/` (`main-U2YZ7FTI.js`),
+    privacy audit **240/240** files (**0** hits), and Chromium E2Es
+    `rotated-text.mjs` (**`Auto-discovered tilted line: [ 'DIAGONAL' ]`**,
+    `angle=-14.6°, overlap=93%, transform="rotate(-14.61 219.3 244.56)"`) and
+    `found-lines.mjs` (**PASS**).
+- **#2 `gemini_pencil` gradient-band diagnosis (no blind threshold loosening):**
+  - Direct `segment.segment(img, cfg)` measurement: `93` shapes (`72` blue/navy/cyan
+    with `linear_resid=0.2034`, `radial_resid=0.2002` because navy `(14, 27, 69)`
+    outlines touch cyan `(22, 125, 163)` specular highlights; `9` gold bands with
+    `linear_resid=0.0740`, `radial_resid=0.0726`). Left `src/plate/stages/gradient.py`
+    conservative rather than forcing single-ramp fits across glossy multi-highlight
+    fills; a dedicated multi-stop / interior-highlight gradient model is needed
+    for `gemini_pencil`.
+
 ## Rotated / diagonal straight-line editable text (`<text transform="rotate(...)">`, up to `±45°`)
 
 - **Baseline tilt detection & rectification (`web/src/text-fit.ts`):**
@@ -4702,3 +4732,19 @@ Spike done-definition: MET (amended by owner decision)
 - Editor behavior remains unchanged. Full suite had 1,072 passed, 8 skipped,
   7 expected failures and one sandbox socket permission failure. All four
   VLM tests passed separately with local socket permission. Ruff passed.
+
+## Suggested split fit comparison
+
+- Compared whole, split with the whole-word face, and split with separate faces
+  on a common binary mask. IoU was 0.697 / 0.799 / 0.857 for macOS Big Sur,
+  0.618 / 0.661 / 0.686 for aeromexico, and 0.520 / 0.678 / 0.693 for
+  Mercedes Benz. The last is a false boundary on a uniform mark.
+- Visual review caught an invalid striped-word comparison from line masking.
+  The corrected full-mask run is recorded in the [controlled sheet](out/wordmark-split-fit-v2/comparison-controlled-sheet.png),
+  [scores](out/wordmark-split-fit-v2/comparison-controlled/summary.json) and
+  [reproduction guide](docs/WORDMARK-SPLIT-FIT.md). Text division remains manual.
+- Splitting alone improves in-sample overlap substantially. Keep automatic
+  editor splitting disabled until a decision rule is validated independently.
+- Full suite had 1,074 passed, 8 skipped, 7 expected failures and one sandbox
+  socket permission failure. All four VLM tests passed separately with local
+  socket permission. Ruff and JavaScript syntax checks passed.
