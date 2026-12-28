@@ -25,7 +25,12 @@ def _hex(c):
 
 
 def obj_svg(o: dict) -> str:
-    f = f'fill="{_hex(o["color"])}"'
+    if o.get("stroke"):
+        f = f'fill="none" stroke="{_hex(o["color"])}" stroke-width="{o["stroke_width"]:.2f}"'
+    elif o.get("grad"):
+        f = f'fill="url(#{o["grad"]["id"]})"'
+    else:
+        f = f'fill="{_hex(o["color"])}"'
     k, p = o["kind"], o
     if k == "circle":
         return f'<circle cx="{p["cx"]:.2f}" cy="{p["cy"]:.2f}" r="{p["r"]:.2f}" {f}/>'
@@ -43,10 +48,21 @@ def obj_svg(o: dict) -> str:
 
 
 def scene_svg(objs: list[dict], only: int | None = None, upto: int | None = None) -> str:
+    defs = []
+    for o in objs:
+        g = o.get("grad")
+        if not g:
+            continue
+        stops = "".join(f'<stop offset="{off:.2f}" stop-color="{_hex(col)}"/>' for off, col in g["stops"])
+        if g["kind"] == "linear":
+            defs.append(f'<linearGradient id="{g["id"]}" x1="0" y1="0" x2="1" y2="1">{stops}</linearGradient>')
+        else:
+            defs.append(f'<radialGradient id="{g["id"]}" cx="0.35" cy="0.35" r="0.7">{stops}</radialGradient>')
+    defs_xml = f"<defs>{''.join(defs)}</defs>" if defs else ""
     body = [obj_svg(o) for i, o in enumerate(objs)
             if (only is None or i == only) and (upto is None or i < upto)]
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE}" height="{SIZE}" '
-            f'viewBox="0 0 {SIZE} {SIZE}">' + "".join(body) + "</svg>")
+            f'viewBox="0 0 {SIZE} {SIZE}">' + defs_xml + "".join(body) + "</svg>")
 
 
 def render_mask(svg: str) -> np.ndarray:
@@ -156,5 +172,72 @@ def make_corpus(out: Path, n: int = 24, seed: int = 1, noisy_every: int = 4) -> 
         else:
             p = out / "images" / f"{name}.png"
             im.save(p)
+        paths.append(p)
+    return paths
+
+
+def make_extended_corpus(out: Path) -> list[Path]:
+    """Generate 6 feature-coverage ground-truth scenes (gradients, stars, rings, text bars).
+
+    Kept separate from ``make_corpus(seed=1)`` so existing 24-scene regression pins
+    remain bit-identical.
+    """
+    import io
+
+    import cairosvg
+    from PIL import Image
+
+    bg = dict(kind="rect", cx=SIZE / 2, cy=SIZE / 2, w=float(SIZE), h=float(SIZE), angle=0.0, r=0.0,
+              color=[255, 255, 255], background=True)
+    scenes: list[tuple[str, list[dict]]] = [
+        ("ext_linear_grad", [
+            bg,
+            dict(kind="rect", cx=256.0, cy=256.0, w=300.0, h=220.0, angle=0.0, r=0.0, color=[40, 120, 210],
+                 grad=dict(id="g1", kind="linear", stops=[(0.0, [20, 90, 200]), (1.0, [30, 210, 230])])),
+            dict(kind="circle", cx=360.0, cy=290.0, r=55.0, color=[214, 40, 40]),
+        ]),
+        ("ext_radial_grad", [
+            bg,
+            dict(kind="circle", cx=256.0, cy=256.0, r=145.0, color=[230, 140, 60],
+                 grad=dict(id="g2", kind="radial", stops=[(0.0, [255, 230, 140]), (1.0, [210, 80, 40])])),
+            dict(kind="rect", cx=180.0, cy=330.0, w=110.0, h=70.0, angle=0.0, r=0.0, color=[20, 40, 90]),
+        ]),
+        ("ext_star5", [
+            bg,
+            dict(kind="polygon", cx=230.0, cy=256.0, color=[230, 160, 20],
+                 pts=[[float(x), float(y)] for x, y in _star(230.0, 256.0, 125.0, 52.0, 5, -math.pi / 2)]),
+            dict(kind="circle", cx=360.0, cy=320.0, r=52.0, color=[40, 90, 200]),
+        ]),
+        ("ext_star6", [
+            bg,
+            dict(kind="polygon", cx=256.0, cy=256.0, color=[120, 60, 160],
+                 pts=[[float(x), float(y)] for x, y in _star(256.0, 256.0, 130.0, 62.0, 6, 0.25)]),
+            dict(kind="rrect", cx=340.0, cy=180.0, w=95.0, h=70.0, angle=0.0, r=14.0, color=[30, 160, 170]),
+        ]),
+        ("ext_stroke_ring", [
+            bg,
+            dict(kind="circle", cx=256.0, cy=256.0, r=135.0, color=[20, 40, 90], stroke=True, stroke_width=24.0),
+            dict(kind="circle", cx=256.0, cy=256.0, r=62.0, color=[214, 40, 40]),
+        ]),
+        ("ext_text_bars", [
+            bg,
+            dict(kind="rect", cx=140.0, cy=190.0, w=40.0, h=110.0, angle=0.0, r=0.0, color=[20, 40, 90]),
+            dict(kind="rect", cx=215.0, cy=190.0, w=40.0, h=110.0, angle=0.0, r=0.0, color=[20, 40, 90]),
+            dict(kind="rect", cx=290.0, cy=190.0, w=40.0, h=110.0, angle=0.0, r=0.0, color=[20, 40, 90]),
+            dict(kind="rect", cx=365.0, cy=190.0, w=40.0, h=110.0, angle=0.0, r=0.0, color=[20, 40, 90]),
+            dict(kind="rect", cx=256.0, cy=335.0, w=260.0, h=36.0, angle=-12.0, r=0.0, color=[214, 40, 40]),
+        ]),
+    ]
+
+    (out / "images").mkdir(parents=True, exist_ok=True)
+    (out / "truth").mkdir(parents=True, exist_ok=True)
+    paths: list[Path] = []
+    for name, objs in scenes:
+        svg = scene_svg(objs)
+        (out / "truth" / f"{name}.json").write_text(json.dumps(dict(objects=objs)))
+        (out / "truth" / f"{name}.svg").write_text(svg)
+        png = cairosvg.svg2png(bytestring=svg.encode(), output_width=SIZE, output_height=SIZE)
+        p = out / "images" / f"{name}.png"
+        Image.open(io.BytesIO(png)).convert("RGB").save(p)
         paths.append(p)
     return paths

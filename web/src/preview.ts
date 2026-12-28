@@ -183,8 +183,41 @@ function objectCount(layer: LayerInfo): number {
   return layer.kind === "group" ? 0 : 1;
 }
 
+/** Resolve the SVG element matching a layer-tree order path, skipping defs/style. */
+function findSvgElementByPath(svgRoot: Element | null, indexPath: readonly number[]): Element | null {
+  if (!svgRoot || !indexPath.length) return null;
+  let cur: Element | null = svgRoot;
+  for (const idx of indexPath) {
+    if (!cur?.children) return null;
+    const kids: Element[] = Array.from(cur.children).filter(
+      (n) => n.localName !== "defs" && n.localName !== "style",
+    );
+    cur = kids[idx] ?? null;
+    if (!cur) return null;
+  }
+  return cur;
+}
+
+/** Normalize a solid #rgb or #rrggbb fill value for <input type="color">, else null. */
+function solidHexColor(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(s)) return s;
+  if (/^#[0-9a-f]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  }
+  return null;
+}
+
 /** Preserve sibling paint order while exposing the actual nested object tree. */
-function buildLayerItem(doc: Document, layer: LayerInfo, expandAll: boolean, depth = 0): HTMLLIElement {
+function buildLayerItem(
+  doc: Document,
+  layer: LayerInfo,
+  expandAll: boolean,
+  svgRoot: Element | null = null,
+  indexPath: number[] = [layer.order],
+  depth = 0,
+): HTMLLIElement {
   const item = doc.createElement("li");
   item.className = "layer-item";
   item.setAttribute("data-order", String(layer.order));
@@ -198,10 +231,62 @@ function buildLayerItem(doc: Document, layer: LayerInfo, expandAll: boolean, dep
   kind.className = "layer-kind";
   kind.textContent = LAYER_KIND_LABELS[layer.kind] ?? layer.kind;
 
+  // Optional interactive controls (highlight, hide/show, recolor) when backed by a live SVG DOM.
+  const target = findSvgElementByPath(svgRoot, indexPath);
+  const interactive = Boolean(
+    target &&
+      typeof item.addEventListener === "function" &&
+      typeof target.setAttribute === "function",
+  );
+  const controls = interactive ? doc.createElement("span") : null;
+  if (controls && target) {
+    controls.className = "layer-controls";
+    const toggle = doc.createElement("button");
+    toggle.type = "button";
+    toggle.className = "layer-toggle";
+    toggle.setAttribute("data-layer-toggle", "");
+    toggle.setAttribute("aria-pressed", "true");
+    toggle.setAttribute("aria-label", `Toggle visibility of ${layer.name}`);
+    toggle.textContent = "Show";
+    toggle.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      const visible = toggle.getAttribute("aria-pressed") !== "true";
+      toggle.setAttribute("aria-pressed", String(visible));
+      toggle.textContent = visible ? "Show" : "Hidden";
+      if (visible) target.removeAttribute("display");
+      else target.setAttribute("display", "none");
+    });
+    controls.appendChild(toggle);
+
+    const fillHex = (layer.children?.length ?? 0) === 0 ? solidHexColor(target.getAttribute("fill")) : null;
+    if (fillHex) {
+      const picker = doc.createElement("input");
+      picker.type = "color";
+      picker.className = "layer-color";
+      picker.setAttribute("data-layer-color", "");
+      picker.setAttribute("aria-label", `Recolor ${layer.name}`);
+      picker.value = fillHex;
+      picker.addEventListener("click", (ev) => ev.stopPropagation());
+      picker.addEventListener("input", () => {
+        target.setAttribute("fill", picker.value);
+      });
+      controls.appendChild(picker);
+    }
+
+    const setHighlight = (on: boolean) => {
+      if (on) target.setAttribute("data-layer-highlight", "true");
+      else target.removeAttribute("data-layer-highlight");
+    };
+    item.addEventListener("mouseenter", () => setHighlight(true));
+    item.addEventListener("mouseleave", () => setHighlight(false));
+  }
+
   const children = layer.children ?? [];
   if (children.length === 0) {
     item.appendChild(name);
     item.appendChild(kind);
+    if (controls) item.appendChild(controls);
     return item;
   }
 
@@ -223,12 +308,15 @@ function buildLayerItem(doc: Document, layer: LayerInfo, expandAll: boolean, dep
   counter.className = "layer-count";
   counter.textContent = `${count} ${count === 1 ? "object" : "objects"}`;
   summary.appendChild(counter);
+  if (controls) summary.appendChild(controls);
   group.appendChild(summary);
 
   const list = doc.createElement("ul");
   list.className = "layer-children";
   list.setAttribute("aria-label", `${layer.name} contents`);
-  for (const child of children) list.appendChild(buildLayerItem(doc, child, expandAll, depth + 1));
+  for (const child of children) {
+    list.appendChild(buildLayerItem(doc, child, expandAll, svgRoot, [...indexPath, child.order], depth + 1));
+  }
   group.appendChild(list);
   item.appendChild(group);
   return item;
@@ -247,11 +335,54 @@ export class Preview {
 
   /** The live source object URL, tracked so it can be revoked (no blob leaks). */
   private sourceUrl: string | null = null;
+  private zoomWired = false;
+  private syncScrollLock = false;
 
   constructor(options: PreviewOptions = {}) {
     this.doc = resolveDocument(options.document);
     this.els = options.elements ?? resolvePreviewElements(this.doc);
     this.objectUrl = resolveObjectUrl(options.objectUrl);
+    this.wireZoomControls();
+  }
+
+  private wireZoomControls(): void {
+    if (this.zoomWired) return;
+    if (typeof this.doc.getElementById !== "function") return;
+    const bar = this.doc.getElementById("preview-zoom");
+    if (!bar || typeof bar.querySelectorAll !== "function") return;
+    const srcPane = this.els.sourcePreview;
+    const svgPane = this.els.svgPreview;
+    if (typeof srcPane.addEventListener !== "function" || typeof svgPane.addEventListener !== "function") return;
+    this.zoomWired = true;
+    const buttons = Array.from(bar.querySelectorAll<HTMLButtonElement>("button[data-zoom]"));
+    const applyZoom = (zoom: number) => {
+      for (const b of buttons) b.setAttribute("aria-pressed", String(Number(b.dataset.zoom) === zoom));
+      for (const pane of [srcPane, svgPane]) {
+        pane.setAttribute("data-zoomed", zoom > 1 ? "true" : "false");
+        const media = pane.querySelector<HTMLElement>("img, svg");
+        if (media?.style) {
+          media.style.transform = zoom > 1 ? `scale(${zoom})` : "";
+        }
+        if (zoom === 1) {
+          pane.scrollLeft = 0;
+          pane.scrollTop = 0;
+        }
+      }
+    };
+    for (const b of buttons) {
+      b.addEventListener("click", () => applyZoom(Number(b.dataset.zoom) || 1));
+    }
+    const syncScroll = (from: HTMLElement, to: HTMLElement) => {
+      from.addEventListener("scroll", () => {
+        if (this.syncScrollLock) return;
+        this.syncScrollLock = true;
+        to.scrollLeft = from.scrollLeft;
+        to.scrollTop = from.scrollTop;
+        this.syncScrollLock = false;
+      });
+    };
+    syncScroll(srcPane, svgPane);
+    syncScroll(svgPane, srcPane);
   }
 
   /**
@@ -350,8 +481,11 @@ export class Preview {
 
     // Small examples should immediately show what was found; larger artwork
     // keeps its top-level groups open and lets the user expand deeper folders.
+    const svgRoot = typeof this.els.svgPreview.querySelector === "function"
+      ? this.els.svgPreview.querySelector("svg")
+      : null;
     const expandAll = layers.reduce((total, layer) => total + objectCount(layer), 0) <= 30;
-    const items = layers.map((layer) => buildLayerItem(this.doc, layer, expandAll));
+    const items = layers.map((layer) => buildLayerItem(this.doc, layer, expandAll, svgRoot, [layer.order]));
     this.els.layerList.replaceChildren(...items);
   }
 

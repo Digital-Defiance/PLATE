@@ -437,6 +437,17 @@
       #source-preview[data-text-select] img { cursor: crosshair; touch-action: none; }
       #source-preview .text-overlay { position: absolute; max-width: none; max-height: none; pointer-events: none; }
       #svg-preview [data-text-selected] { filter: drop-shadow(0 0 2px #56c2ff) drop-shadow(0 0 2px #56c2ff); }
+      #svg-preview [data-layer-highlight="true"] { filter: drop-shadow(0 0 3px #f59e0b) drop-shadow(0 0 1px #f59e0b); }
+      .layer-controls { display: inline-flex; align-items: center; gap: .3rem; margin-left: .4rem; }
+      .layer-toggle { border: 1px solid var(--border); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; font-size: .75rem; padding: .05rem .3rem; line-height: 1.2; }
+      .layer-toggle[aria-pressed="false"] { opacity: .45; }
+      .layer-color { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; background: none; cursor: pointer; }
+      .preview-zoom { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; }
+      .preview-zoom button { border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); color: inherit; cursor: pointer; font-size: .78rem; padding: .2rem .5rem; }
+      .preview-zoom button[aria-pressed="true"] { border-color: var(--accent-strong); color: var(--accent-strong); font-weight: 600; }
+      .preview-body[data-zoomed="true"] { overflow: auto; }
+      .preview-body[data-zoomed="true"] > img,
+      .preview-body[data-zoomed="true"] > svg { max-width: none; max-height: none; transform-origin: top left; }
       .text-editor { margin-top: 0; }
       .text-editor > details { padding: .85rem; }
       .text-editor .text-grid { grid-template-columns: 1fr; }
@@ -736,6 +747,12 @@
           <button type="button" class="swatch" data-backdrop="#808080" aria-pressed="false" title="Grey" style="background:#808080"><span class="sr-only">Grey</span></button>
           <button type="button" class="swatch" data-backdrop="#000000" aria-pressed="false" title="Black" style="background:#000000"><span class="sr-only">Black</span></button>
           <label class="swatch-custom" title="Any colour">Colour <input type="color" id="backdrop-colour" value="#1d3557" /></label>
+          <span class="preview-zoom" id="preview-zoom" role="group" aria-label="Synchronized zoom">
+            <span>Zoom</span>
+            <button type="button" data-zoom="1" aria-pressed="true">1×</button>
+            <button type="button" data-zoom="2" aria-pressed="false">2×</button>
+            <button type="button" data-zoom="4" aria-pressed="false">4×</button>
+          </span>
         </div>
         <div class="result-previews">
         <div class="pane">

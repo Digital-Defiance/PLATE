@@ -1,5 +1,33 @@
 # STATUS (update this at the end of every work session)
 
+## Pushed `fa3838f` + interactive web preview polish & extended bakeoff corpus (`0.967` vs VTracer `0.736`)
+
+- **Committed & pushed `fa3838f` (`5c3edfc..fa3838f` on `origin/main`):**
+  - `snap_star()` regular symmetric 4/5/6-point star snapping and navy-safe
+    linear gradient band consolidation (**236/236** pytest green).
+- **#1 Interactive web SVG editor polish (`web/index.html`, `web/src/preview.ts`):**
+  - Added hover **layer/object highlight** (`data-layer-highlight="true"`),
+    per-layer **hide/show** toggle (`[data-layer-toggle]`), live **recolor**
+    swatch (`<input type="color" data-layer-color>`) on solid-filled leaf shapes,
+    and **synchronized zoom** (`1× / 2× / 4×` buttons with lock-guarded synced
+    scroll between `#source-preview` and `#svg-preview`).
+  - Kept DOM-stub compatibility for Node unit tests (**345/345** web unit tests
+    passing, `tsc --noEmit` + `tsconfig.node.json` clean, rebuilt `web/dist/`
+    `main-6ZNMZYC7.js`, privacy audit **240/240** files **0** hits, Chromium
+    `editable-text.mjs` + new `preview-controls.mjs` **PASS**).
+- **#2 Extended bake-off corpus (`src/plate/bakeoff/corpus.py`):**
+  - Added opt-in `make_extended_corpus()` with 6 feature-coverage ground-truth
+    scenes (linear gradient, radial gradient, 5-point star, 6-point star,
+    concentric stroke ring, text-like bars + tilted bar), leaving `make_corpus(seed=1)`
+    bit-identical (`28/28` `test_bakeoff` + `test_star_and_band_consolidation`,
+    plus `tests/test_extended_corpus.py` **1/1** green).
+  - **`plate bakeoff` (6 extended scenes, `/tmp/bo-ext/out/report.html`):**
+    - `plate`: **`0.967`** composite, **`5.1`** anchors/shape, `0.2s`/scene
+      (`ext_linear_grad` `1.000`, `ext_radial_grad` `1.000`, `ext_star5` `0.993`,
+      `ext_star6` `0.987`, `ext_stroke_ring` `0.820`, `ext_text_bars` `1.000`).
+    - `vtracer`: `0.736` composite, `20.7` anchors/shape.
+    - `vtracer-cutout`: `0.652` composite, `34.5` anchors/shape.
+
 ## Pushed `5c3edfc` + `ROADMAP.md` § Geometry (`snap_star` & navy-safe linear band consolidation)
 
 - **Committed & pushed `5c3edfc` (`edaaeb9..5c3edfc` on `origin/main`):**
