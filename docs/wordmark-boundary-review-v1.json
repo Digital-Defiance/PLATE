@@ -1,0 +1,599 @@
+{
+  "description": "Single-reviewer exploratory annotations of remaining local Commons cases. Detector outputs were not consulted for these cases. Prior corpus use means this is not an independent external holdout.",
+  "cases": [
+    {
+      "group": "curated",
+      "id": "013",
+      "text": "BACARDÍ",
+      "pixel_sha256": "f3d0324df19c270ae216704c9b55afd9a778496de485dbbac3e9ade93bca7c75",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "017",
+      "text": "Cadillac",
+      "pixel_sha256": "0345f829940c41c3473e5a3240f3a199dab827c8d5b9c9ae3bb55bee8f8225c2",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "018",
+      "text": "DACIA",
+      "pixel_sha256": "ba72c2914e356cb298421e9cd6acb4d91a96f4547a3bca4c84e65814dde11826",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "021",
+      "text": "EMVCO",
+      "pixel_sha256": "22b6847faf02e8145205626c61f18f4960a1b7738d43d753f50aca80b2dc8604",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "026",
+      "text": "glyphr studio",
+      "pixel_sha256": "0e2582b12ef35f4a8bd598661dde50994762915a364401aad218e809e0d5c616",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "030",
+      "text": "Instagram",
+      "pixel_sha256": "9f5abbfcd42fb2d6ff404590f45573605613cfc4f325e0f43de8581709d42e45",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "031",
+      "text": "Invenergy",
+      "pixel_sha256": "4557a99636f167d81644ad2b96e5715f0992b4651a0e4e95d7f8d946a49c94f4",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Isolated tonal accent on one letter"
+    },
+    {
+      "group": "curated",
+      "id": "033",
+      "text": "KFC",
+      "pixel_sha256": "062263f208d24e7f3204745b50765fd4ea4da091961c4a10ebca5fb3cb0847bd",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "035",
+      "text": "Niro",
+      "pixel_sha256": "ac76484c919d48850ca96693ff15f32d2b7ad05a82d61cc92234952f53f20381",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "047",
+      "text": "clipchamp",
+      "pixel_sha256": "6184106de28a7c27a0513d5296af06e7e9ac37d36d8f0f01adc7595fc5827637",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Tonal variation without a clear single boundary"
+    },
+    {
+      "group": "curated",
+      "id": "048",
+      "text": "MAZDA",
+      "pixel_sha256": "a1cbe1102f63db32be92aa9a5967374e61727f81a8d8886d3403738fba56b360",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "053",
+      "text": "O'NEILL",
+      "pixel_sha256": "4c49df65e79bcb9e459ed57c28137664a16a7bccc9d49038ed0a7af1e7d87e6a",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "054",
+      "text": "OpenAI",
+      "pixel_sha256": "d65cf120ff730fd4f2a5be658e0c826308957d49bc527753698c4ab712cf59fa",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "057",
+      "text": "Paradigm",
+      "pixel_sha256": "4de3895b3cac74ad5aaca8ad16a82a30b2106dcff950740bce34355ef1070d6a",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "063",
+      "text": "QANTAS",
+      "pixel_sha256": "e197a7b123ce63c886907b00059da8fe8a92587590d9cabda1b72b133a8c053d",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "065",
+      "text": "QUIKSILVER",
+      "pixel_sha256": "50707816930cabf83c82087ac443a088d8b5174e19a584de3c8aa990ff910790",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "067",
+      "text": "ROLEX",
+      "pixel_sha256": "c4ec2ec284c550756e32b48f23020cfc9350de5151d7dbb06466816efb2cb35b",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "068",
+      "text": "Santini",
+      "pixel_sha256": "f8cd2c432a32b90d1c3aef72f0737356ab8ad7323994888f4222dd4c7d3da3b1",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Initial mark may be part of the lettering"
+    },
+    {
+      "group": "curated",
+      "id": "070",
+      "text": "SKINS",
+      "pixel_sha256": "e62d47914dacd9a0ff5d5afc5902cab55bd25cf1750887c7be25b87532104fd9",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "071",
+      "text": "Slazenger",
+      "pixel_sha256": "def89292e502419a1d0bc16f7cf6f1ab32ca2ba1e810f3d32a4c630d87fd6266",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "075",
+      "text": "Unimarconi",
+      "pixel_sha256": "e946c0461bba182e313226e48dbf8cd516a092f0d59a91b886ce781ce9ff694e",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "076",
+      "text": "VIBE",
+      "pixel_sha256": "607f75284271aa1639afd56789662d5ea9333e7859f94e641d4231a9bb7bea53",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "077",
+      "text": "Walmart",
+      "pixel_sha256": "d8e993c3ebbf667c6e2dbd78fadd2134d3c66fcf063b0f622de831456901767f",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "092",
+      "text": "Wikisource",
+      "pixel_sha256": "c0cfab77220a8f882b2c0e3484a01ed70ae35e472d55710dd186e2a703cf2066",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "097",
+      "text": "penpot",
+      "pixel_sha256": "1ea1db802317f31f4feb5e12f91622c771e81f335c4bcf9e2fede035fe10679b",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "102",
+      "text": "aeromexico",
+      "pixel_sha256": "91a2670e8e3a6498528f5aa0dd4049ec253c0dfa7f3924b6e92f6da156faba63",
+      "label": "split",
+      "boundary": 372,
+      "note": "Striped aero followed by solid mexico; texture change"
+    },
+    {
+      "group": "curated",
+      "id": "106",
+      "text": "Apple Store",
+      "pixel_sha256": "e8aa5fc5010d32fef37f60fc11f1ebe9d87a4ce578f1709b4dbfc7ac1859aba9",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "113",
+      "text": "BALMAIN",
+      "pixel_sha256": "6fa5e061b56268d355841b698ce47c4380656c236afd9a3dba4f82c8ec652777",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "115",
+      "text": "BOEING",
+      "pixel_sha256": "312ca0a4bca19131cbdcb5dd593f95add9c04131bed4919a34211976cafba1b6",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "116",
+      "text": "BONHAMS",
+      "pixel_sha256": "1860d3d2938dcbd8251e387d22381d772a316c5d068ed2b81c30bac1e428ea34",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "118",
+      "text": "BRISTLECONE",
+      "pixel_sha256": "2c0923e6b24a04fe033f78d2d11dc6897147ef68ac13d4132592f60e0223968d",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Isolated stylized letter"
+    },
+    {
+      "group": "curated",
+      "id": "121",
+      "text": "Café Du Monde",
+      "pixel_sha256": "6b5f7bcc079d0155a04460f4d4860b409bc644e2e6cfc14b1a956a82724014a0",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "122",
+      "text": "Cherry",
+      "pixel_sha256": "34a1360c4fc321c1ae09a0fb5d1af5b0789487f6e33c62a8437e675f7a288cea",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "123",
+      "text": "CHRYSLER",
+      "pixel_sha256": "9e34c3f3d0a4a7ff31f26f7c918c783ddd68e1f8651eb8cb65dff0b6d0f76e8f",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "129",
+      "text": "dailymotion",
+      "pixel_sha256": "b2b7bbdf1e45a9f78fa661ea922c05479b7a506699f5a7c93e5714d3b63c4250",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Initial letter has an icon-like treatment"
+    },
+    {
+      "group": "curated",
+      "id": "136",
+      "text": "GENERALI",
+      "pixel_sha256": "cff2da7efa7d1caaa57782397218a45933a333e5de7c22852a27e973357088e4",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "145",
+      "text": "LACOSTE",
+      "pixel_sha256": "90fdc32c5629a6886dcfda129be8947c99ce5f18d9a5e34c25c703c138870e6d",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "149",
+      "text": "LLOYDS",
+      "pixel_sha256": "13bc6e6e125475efe952b8e6ec3aaf71d86034acd18523954ed1307ecf8c080d",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "152",
+      "text": "macOS Big Sur",
+      "pixel_sha256": "17effc9c1fa0f095d660f1983507548753c70a171899dc2510b39e5a2e05da89",
+      "label": "split",
+      "boundary": 500,
+      "note": "Heavier macOS followed by lighter Big Sur"
+    },
+    {
+      "group": "curated",
+      "id": "153",
+      "text": "MangaDex",
+      "pixel_sha256": "b7d4675464e6104e0449a8e305b7e22500d41c09614d1637169754a2a0219e8f",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "159",
+      "text": "Mythology",
+      "pixel_sha256": "96d43db855d8f5914da214bb331a44eeecaf63f75bb1008da7ed423e8cb12579",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "161",
+      "text": "NORSE PROJECTS",
+      "pixel_sha256": "6be5dee2ed737bea074effcfedded9e1e3237f49b01c2e19b2f1a8fd556d6b47",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "165",
+      "text": "odysee",
+      "pixel_sha256": "a07b644e107c09787408abad0eaecf79479f40046a0cd8ed7261c9bce7930d2f",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Highly stylized joined lettering"
+    },
+    {
+      "group": "curated",
+      "id": "166",
+      "text": "PINEPHONE",
+      "pixel_sha256": "a85c8834df2662e3cda1df832397220ce7bbf5d59bc055bd5956da53b00aa73e",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "167",
+      "text": "Plaid Cymru",
+      "pixel_sha256": "d3ee855999334017f7bf9c63885b6fa6168768f95813138bd48cf99b99e6158a",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "173",
+      "text": "SAMSUNG SDS",
+      "pixel_sha256": "c91ba006ed248873eb829062cb42a464b72c847b30450aa7f57b3d9a7738683a",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "179",
+      "text": "stax",
+      "pixel_sha256": "4cd93a654c98edea9ab9575b8b0f716f38fd4e25804a5c1d8ca780443f4ca123",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "180",
+      "text": "Swedbank",
+      "pixel_sha256": "165e848813177465217664f4bfa56bed4446ef9063cb4bbf5b3720287863dc58",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "curated",
+      "id": "185",
+      "text": "Timberland",
+      "pixel_sha256": "67acdf9481d8d5be12089c8fafa7ab9d68b84ccd603cc58cf5b05249d4ef6f5f",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "011",
+      "text": "Campagnolo",
+      "pixel_sha256": "dff26a549e27b1871a0d3a08b746d250e9157f98eb7e4ab5feb0c03bbed3d07e",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "020",
+      "text": "evermore",
+      "pixel_sha256": "5b7aa419944d5950e3cb972381e4b27c2b07091b45059ae11b9ed404039b742f",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "022",
+      "text": "FANTASTICMAN",
+      "pixel_sha256": "6e5d0c7d6d08e2b4c3439f5af1887e7070a069f2db844e39d08f7ce657752c9e",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "050",
+      "text": "Mercedes Benz",
+      "pixel_sha256": "eefbc22bc9ded9262c1c9289f5e1ef13ffe438e761dc75b77d59a0da260174e2",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "051",
+      "text": "TurboDuo",
+      "pixel_sha256": "f8ef47f03bd9ce0d41d94ab8789f2fa304c476a1b545293d5ead63d0ff13c52f",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "056",
+      "text": "PRAXIS",
+      "pixel_sha256": "06ffd6b03a14e9afce07b82935920303ede2cd32a2e5478ba3c8976ff0ed91e5",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "074",
+      "text": "SKECHERS",
+      "pixel_sha256": "f3b4d5201872558c723c831a7edaca735cdbc8914ce29c790ac4c64c4b34c4f9",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "075",
+      "text": "Sur-Ron",
+      "pixel_sha256": "383216b8fa6feb2d65e03d47b075f6d7392454978b358fb45fda0ede981c14d3",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Initial symbol and lettering may be separate"
+    },
+    {
+      "group": "validation",
+      "id": "077",
+      "text": "TMU",
+      "pixel_sha256": "80b5c9ef3b1695a9ae78ea34cacf2208f5866fb853b2b29c0058c26ecfd09804",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "087",
+      "text": "VodafoneThree",
+      "pixel_sha256": "d5839956550ab1b3ecf577e6018c01a2c203b312c07b0d33a23277ee0d229565",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Possible weight change is unclear"
+    },
+    {
+      "group": "validation",
+      "id": "114",
+      "text": "BRILLIANT EARTH",
+      "pixel_sha256": "7d8f9283c5df0cc0664c4ddeb1bb418fd4b8169fcf5a9fed0bf964453e613868",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "115",
+      "text": "Cash",
+      "pixel_sha256": "6be5748bedb69ee6a460026b44a85019199ab287b4226b658d67c82304e62ee4",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "122",
+      "text": "DEDEMAN",
+      "pixel_sha256": "ed28ab9db983e2bea6c85314d9646d4e3f820beca6d879b732875c521e80f6d3",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "126",
+      "text": "eni",
+      "pixel_sha256": "fe85db0242ae620d3ac996509f5451fdfee86d7d113231426ab4f1019ed32e15",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "134",
+      "text": "Galaxy Note10",
+      "pixel_sha256": "126e1ac194b900c207d8f2b7031f33f0f9a287e6dedd716c3a1bffcfe256520b",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    },
+    {
+      "group": "validation",
+      "id": "165",
+      "text": "Nickelodeon",
+      "pixel_sha256": "d2369db05df87a0fe055ed7a19b1554e9ac33920aa47ec28aab4a3a0fcb9768e",
+      "label": "ambiguous",
+      "boundary": null,
+      "note": "Gradual tonal variation"
+    },
+    {
+      "group": "validation",
+      "id": "198",
+      "text": "XKCD",
+      "pixel_sha256": "fc9f2439936f3a66e5ece50fa7a379d9c65299780902e4b275f2d2d9ed1a0094",
+      "label": "uniform",
+      "boundary": null,
+      "note": ""
+    }
+  ]
+}

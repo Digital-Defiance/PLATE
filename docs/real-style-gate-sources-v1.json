@@ -1,0 +1,227 @@
+{
+  "note": "Source metadata from Wikimedia Commons. Labels are a single exploratory review. Commons license labels do not resolve trademark rights.",
+  "sources": [
+    {
+      "id": "000",
+      "title": "File:Adobe Corporate wordmark.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:Adobe_Corporate_wordmark.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/90/Adobe_Corporate_wordmark.svg",
+      "sha1": "5e5b4f602932a7fbefbfc5f9634300a6fd294ba7",
+      "sha256": "1408380c0ca09132466dd65b8a7396564ef7473c327484a56e65934138988d58",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "Adobe Inc., Mother Design, MCKL",
+      "credit": "<a rel=\"nofollow\" class=\"external free\" href=\"https://www.adobe.com/content/dam/cc/en/fast-facts/pdfs/fast-facts.pdf\">https://www.adobe.com/content/dam/cc/en/fast-facts/pdfs/fast-facts.pdf</a><br><a rel=\"nofollow\" class=\"external free\" href=\"https://images-tv.adobe.com/mpcv3/7449/d5533cab-cfc0-43bc-a451-a3b987720cbe_1683930517.1920x1080at3000_h264.mp4\">https://images-tv.adobe.com/mpcv3/7449/d5533cab-cfc0-43bc-a451-a3b987720cbe_1683930517.1920x1080at3000_h264.mp4</a><br><a rel=\"nofollow\" class=\"external free\" href=\"https://www.adobe.com/content/dam/cc/icons/adobe_wordmark_red.svg\">https://www.adobe.com/content/dam/cc/icons/adobe_wordmark_red.svg</a>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Adobe symbol and lettering have ambiguous style boundary."
+      },
+      "render_size": [
+        960,
+        243
+      ],
+      "rgba_sha256": "056e2a1f59eb2c6b4b43ddfbebdb4f80e5c475080ddbf5a1edeb528c4de9c4b9"
+    },
+    {
+      "id": "001",
+      "title": "File:Amazon.com-Logo.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:Amazon.com-Logo.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/62/Amazon.com-Logo.svg",
+      "sha1": "76b3303ebbe990329f8641a44e850b7ab19f04f2",
+      "sha256": "1098e50a9fa7f00592f1eed933b4a0b22a2b44d99fd6f48b09be118d843c8da8",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "Amazon.com, Inc.",
+      "credit": "<bdi lang=\"en\" dir=\"ltr\">Transferred from <span class=\"plainlinks\"><a class=\"external text\" data-mw-original-href=\"//de.wikipedia.org\" href=\"https://de.wikipedia.org\">de.wikipedia</a></span> to Commons using <a href=\"https://iw.toolforge.org/commonshelper/\" class=\"extiw\" title=\"toollabs:commonshelper/\">CommonsHelper</a>.</bdi>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "mixed",
+        "box": [
+          0,
+          0,
+          960,
+          112
+        ],
+        "boundary": 628,
+        "mask": "neutral",
+        "parts": [
+          "amazon",
+          ".com"
+        ],
+        "note": "Heavy amazon and lighter .com; smile excluded."
+      },
+      "render_size": [
+        960,
+        187
+      ],
+      "rgba_sha256": "6003abafa047c7bb6845f76061e00867e6f553811659a6f134d518ef195b43f2"
+    },
+    {
+      "id": "002",
+      "title": "File:Amazon Studios 2019 (Wordmark).svg",
+      "page": "https://commons.wikimedia.org/wiki/File:Amazon_Studios_2019_(Wordmark).svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Amazon_Studios_2019_%28Wordmark%29.svg",
+      "sha1": "19a4c6d5c5bfbdcea96321794b9b90104c457d21",
+      "sha256": "789fca0ae3692e19e544a48216055265c6a4e339d12e04ef63c39805931ea81b",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "Dalton Maag",
+      "credit": "Logopedia",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Two-line lockup."
+      },
+      "render_size": [
+        960,
+        290
+      ],
+      "rgba_sha256": "eed5f3a062efb7abce1a7b9a5a727423709b17bd8efd36b370aba539a3dee899"
+    },
+    {
+      "id": "003",
+      "title": "File:Coca-Cola logo.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:Coca-Cola_logo.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Coca-Cola_logo.svg",
+      "sha1": "707d5c16150e909926768ff43c852d632abdc3ab",
+      "sha256": "4fc464932a70e200ec6e825228543a8b3d3d12f73be9e47caee1d9a421daf52d",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "The Coca-Cola Company",
+      "credit": "<a rel=\"nofollow\" class=\"external free\" href=\"https://www.coca-cola.com\">https://www.coca-cola.com</a>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Connected script and swash cross the candidate division."
+      },
+      "render_size": [
+        960,
+        302
+      ],
+      "rgba_sha256": "4151acc7dee14e541b7e115e4fade6f3755cc8854c577ee88c379dd99756a2d6"
+    },
+    {
+      "id": "005",
+      "title": "File:Disney wordmark.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:Disney_wordmark.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Disney_wordmark.svg",
+      "sha1": "8cf04b8a89c2595a8a6fadf683f7f8e35f53a700",
+      "sha256": "e7c00a1a5359e39e10f4fbdb3360670c633eeba156e645b6bbe240b2b6b63269",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "Disney Enterprises, Inc.",
+      "credit": "<a rel=\"nofollow\" class=\"external free\" href=\"https://web.archive.org/web/20130507222234im_/http://upload.wikimedia.org/wikipedia/en/c/cd/Walt_Disney_Parks_and_Resorts_logo.svg\">https://web.archive.org/web/20130507222234im_/http://upload.wikimedia.org/wikipedia/en/c/cd/Walt_Disney_Parks_and_Resorts_logo.svg</a>, which is itself based on <a rel=\"nofollow\" class=\"external free\" href=\"https://web.archive.org/web/20101204202748if_/http://corporate.disney.go.com/news/parks_resorts/011910.DVC.FS.Aulani.pdf\">https://web.archive.org/web/20101204202748if_/http://corporate.disney.go.com/news/parks_resorts/011910.DVC.FS.Aulani.pdf</a>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Connected custom script with no clean division."
+      },
+      "render_size": [
+        960,
+        403
+      ],
+      "rgba_sha256": "3925d8ce0178593bf7f86db7bd0d61202cfae1187f874aec7b972bb9ee56adec"
+    },
+    {
+      "id": "006",
+      "title": "File:FedEx Express.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:FedEx_Express.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/FedEx_Express.svg",
+      "sha1": "86da52aae9474f1690bed98355a5df058457723b",
+      "sha256": "5347f657c6e06ad92b543803e126e70935a9c92606878702c90b6b704a2075e0",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "FedEx Express",
+      "credit": "Own work using: <a rel=\"nofollow\" class=\"external free\" href=\"http://www.fedex.com/us/about/news/newsroom/logos.html\">http://www.fedex.com/us/about/news/newsroom/logos.html</a>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Two-line lockup, repeats FedEx wordmark."
+      },
+      "render_size": [
+        960,
+        438
+      ],
+      "rgba_sha256": "7b5b0e4f21ebc671a1cfa126d9688feb4c905ed05d3cd1f1ee635e90ac9f435a"
+    },
+    {
+      "id": "007",
+      "title": "File:FedEx Ground.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:FedEx_Ground.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/FedEx_Ground.svg",
+      "sha1": "0f8a1fe5c36f8ea86a3e40f32075cfa901895616",
+      "sha256": "d779174d55ae97431c8bd300f94a4a9fbd2323bc4bdfa18a8d8f582699d9a29d",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "The original uploader was <a href=\"https://en.wikipedia.org/wiki/User:N328KF\" class=\"extiw\" title=\"wikipedia:User:N328KF\">N328KF</a> at <a href=\"https://en.wikipedia.org/wiki/\" class=\"extiw\" title=\"wikipedia:\">English Wikipedia</a>.",
+      "credit": "<ul><li><a rel=\"nofollow\" class=\"external free\" href=\"http://www.fedex.com/us/about/news/newsroom/logos.html\">http://www.fedex.com/us/about/news/newsroom/logos.html</a></li></ul>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Two-line lockup, repeats FedEx wordmark."
+      },
+      "render_size": [
+        960,
+        387
+      ],
+      "rgba_sha256": "55703c82e853eedcebab7977ea64ed33dbba736242d7d860729284e097b58770"
+    },
+    {
+      "id": "008",
+      "title": "File:FedEx Wordmark.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:FedEx_Wordmark.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/3/33/FedEx_Wordmark.svg",
+      "sha1": "c4deeab5523ca5dd8991eb84cee8c2d8188fa342",
+      "sha256": "1d7437f6a183be96ff7a5bec1186e88ef9492729d5991fb51800bd4a079651ab",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "<ul><li>Logo: <a href=\"https://en.wikipedia.org/wiki/FedEx\" class=\"extiw\" title=\"w:FedEx\">FedEx</a></li>\n<li>File: <a href=\"//commons.wikimedia.org/wiki/User:The_Navigators\" title=\"User:The Navigators\">The Navigators</a></li></ul>",
+      "credit": "<a rel=\"nofollow\" class=\"external text\" href=\"https://web.archive.org/web/20190209073727/https://about.van.fedex.com/wp-content/uploads/2016/11/Corporate-Brochure-November-2016.pdf\">FedEx Corporate Brochure - November 2016</a>, Page 3.",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "uniform",
+        "box": [
+          0,
+          0,
+          880,
+          268
+        ],
+        "boundary": 504,
+        "mask": "dark",
+        "parts": [
+          "Fed",
+          "Ex"
+        ],
+        "note": "Same lettering style across color change; registration mark excluded."
+      },
+      "render_size": [
+        960,
+        268
+      ],
+      "rgba_sha256": "bee456d4e3feb55b6d195007b2d66da14bfeb23e138ad751f8d6b0df681f6170"
+    },
+    {
+      "id": "015",
+      "title": "File:IBM logo.svg",
+      "page": "https://commons.wikimedia.org/wiki/File:IBM_logo.svg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/51/IBM_logo.svg",
+      "sha1": "9496017d7ec3206e8b4c36925b7ef3721fb3bc65",
+      "sha256": "e8cf75280cbf46bf015f59859182ecec0c83c1b3d3d03323e151c6e91d4c339c",
+      "license": "Public domain",
+      "license_url": "",
+      "artist": "<bdi><a href=\"https://en.wikipedia.org/wiki/en:Paul_Rand\" class=\"extiw\" title=\"w:en:Paul Rand\"><span title=\"American graphic designer (1914–1996)\">Paul Rand</span></a></bdi>",
+      "credit": "<a rel=\"nofollow\" class=\"external text\" href=\"https://www.ibm.com/design/language/ibm-logos/8-bar/\">IBM Design Language – 8-Bar</a>",
+      "restrictions": "trademarked",
+      "review": {
+        "label": "excluded",
+        "note": "Three-letter striped wordmark is too short for the run comparison."
+      },
+      "render_size": [
+        960,
+        358
+      ],
+      "rgba_sha256": "f8e06c8f2c1a682cbeb2a06788480fe70734f89d454c19622ec923f76a613f50"
+    }
+  ]
+}

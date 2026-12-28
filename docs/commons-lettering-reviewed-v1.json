@@ -1,0 +1,75 @@
+{
+  "review": "Single visual review of the local contact sheets. Labels describe visible lettering only. Original font identities are unknown.",
+  "cases": [
+    {
+      "id": "027",
+      "text": "GARNIER",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Garnier_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/027.png",
+      "pixel_sha256": "26597293ea5059156f32b7213d7ffd383eb152e89c242e6e6772780d128c2bb7"
+    },
+    {
+      "id": "028",
+      "text": "GILBERT",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Gilbert_Rugby_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/028.png",
+      "pixel_sha256": "8dd7e8deec2c7725a47e0a43ffc7f6042395b2251224734011a5fb67db8d78fb"
+    },
+    {
+      "id": "055",
+      "text": "PETROM",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Petrom_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/055.png",
+      "pixel_sha256": "a4edb95e52c7fe60f59c5f34c3933a23e4a197ee43b75f2730e8a866b5c25dd6"
+    },
+    {
+      "id": "067",
+      "text": "ROSSIGNOL",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Rossignol_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/067.png",
+      "pixel_sha256": "1bc9dcca016aff49abb29a4e711313b96728efea9d54f30f4798376f61d439b0"
+    },
+    {
+      "id": "068",
+      "text": "RYANAIR",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Ryanair_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/068.png",
+      "pixel_sha256": "f31c3b756ccb8d7cba3747909bc119220a2ec48d0379b93484120d96092b14ec"
+    },
+    {
+      "id": "086",
+      "text": "VARO",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Varo_Energy_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/086.png",
+      "pixel_sha256": "1b727b39603682c72ed08f847b044569ee5b8f04704c747e5a493ecb60f9f0d2"
+    },
+    {
+      "id": "107",
+      "text": "ALESSO",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Alesso_2015_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/107.png",
+      "pixel_sha256": "640b99c6f6c51cc569ba3a221bce18fbdf59e861ddb3391f8347f9114fb2229b"
+    },
+    {
+      "id": "155",
+      "text": "LUISS",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Luiss_University_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/155.png",
+      "pixel_sha256": "0b66c8c2d7af58cbccf95afee96bd195e0e84551447309e1c83e850c663cd9a6"
+    },
+    {
+      "id": "172",
+      "text": "ROMA",
+      "source_page": "https://commons.wikimedia.org/wiki/File:Rome_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/172.png",
+      "pixel_sha256": "cbc1b4e86dd94b856151bb95301b1aaa1d8e0e9ead39a115280504586192dd41"
+    },
+    {
+      "id": "198",
+      "text": "XKCD",
+      "source_page": "https://commons.wikimedia.org/wiki/File:XKCD_handwritten_wordmark.svg",
+      "image": "out/commons-wordmark-validation-v1/png/198.png",
+      "pixel_sha256": "fc9f2439936f3a66e5ece50fa7a379d9c65299780902e4b275f2d2d9ed1a0094"
+    }
+  ]
+}

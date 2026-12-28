@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wordmark fit review · PLATE</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;color:#202a35;background:#f1f4f7;max-width:1100px;margin:2rem auto;padding:0 1rem}
+button,input,textarea{font:inherit;border:1px solid #a6b2c0;border-radius:7px;padding:.55rem;background:white;color:inherit}
+button{cursor:pointer}button[aria-pressed=true]{background:#174b91;color:white}
+nav,.choices{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1rem 0}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+article{background:white;border:1px solid #cbd3dc;border-radius:10px;padding:1rem;min-width:0}
+img{display:block;width:100%;height:160px;object-fit:contain;background:white;border:1px solid #e3e8ee}
+textarea{width:100%;box-sizing:border-box}small{color:#52606e}
+@media(max-width:650px){.grid{grid-template-columns:1fr}}
+</style>
+<h1>Wordmark fit review</h1>
+<p>Choose the replacement that looks closest to the source lettering. Choose tie when equally close, or neither when both are poor.</p>
+<label>Reviewer <input id="reviewer" placeholder="Name or identifier"></label>
+<nav><button id="prev">Previous</button><strong id="position"></strong><button id="next">Next</button>
+<button id="export">Export votes</button><span id="progress"></span></nav>
+<h2 id="text"></h2><div class="grid" id="panels"></div>
+<div class="choices" id="choices"></div>
+<label>Notes <textarea id="notes" rows="2"></textarea></label>
+<script>
+const data=__DATA__, el=id=>document.getElementById(id), storage="plate-wordmark-review-"+data.packet;
+let votes={}, index=0;
+try{votes=JSON.parse(localStorage.getItem(storage)||"{}")}catch{}
+const save=()=>{try{localStorage.setItem(storage,JSON.stringify(votes))}catch{}};
+function render(){
+ const card=data.cards[index], vote=votes[card.id]||{};
+ el("position").textContent=(index+1)+" / "+data.cards.length;
+ el("progress").textContent=Object.values(votes).filter(v=>v.choice&&v.choice!=="skip").length+" reviewed";
+ el("text").textContent=card.text;
+ el("panels").replaceChildren(...[["Source",card.source],["Candidate A",card.previews[0]],["Candidate B",card.previews[1]]].map(([label,src])=>{
+  const a=document.createElement("article"), h=document.createElement("strong"), im=document.createElement("img");
+  h.textContent=label;im.src=src;im.alt=label;a.append(h,im);return a;
+ }));
+ el("choices").replaceChildren(...["A","B","tie","neither","skip"].map(choice=>{
+  const b=document.createElement("button");b.textContent=({A:"Choose A",B:"Choose B",tie:"Tie",neither:"Neither suitable",skip:"Skip"})[choice];
+  b.setAttribute("aria-pressed",String(vote.choice===choice));
+  b.onclick=()=>{votes[card.id]={...votes[card.id],choice};save();render()};return b;
+ }));
+ el("notes").value=vote.notes||"";el("prev").disabled=index===0;el("next").disabled=index===data.cards.length-1;
+}
+el("notes").oninput=()=>{const id=data.cards[index].id;votes[id]={...votes[id],notes:el("notes").value};save()};
+el("prev").onclick=()=>{if(index>0){index--;render()}};
+el("next").onclick=()=>{if(index<data.cards.length-1){index++;render()}};
+el("export").onclick=()=>{
+ const reviewer=el("reviewer").value.trim();if(!reviewer){el("reviewer").focus();return}
+ const rows=Object.entries(votes).filter(([,v])=>v.choice).map(([id,v])=>({packet:data.packet,reviewer,id,...v}));
+ const url=URL.createObjectURL(new Blob([rows.map(r=>JSON.stringify(r)).join("\n")+"\n"],{type:"application/x-ndjson"}));
+ const a=document.createElement("a");a.href=url;a.download="plate-wordmark-votes.jsonl";a.click();URL.revokeObjectURL(url);
+};
+render();
+</script></html>
