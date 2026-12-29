@@ -10,7 +10,7 @@ import html
 import json
 from pathlib import Path
 import sqlite3
-from typing import Dict, List
+from typing import List
 
 CLASSIC_QUERIES = (
     "Adobe Garamond Pro Regular",

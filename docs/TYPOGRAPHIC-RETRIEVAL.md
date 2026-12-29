@@ -66,7 +66,7 @@ quantized masks plus ink widths. The compressed mask file is approximately
 the supplied original text.
 
 ```sh
-python -m scripts.compact_glyph_space match out/fontid-full-styles-1/atlases/atlas "Skippy Sharp" out/compact-glyph-space-v1 --text "Skippy Sharp" --candidate-atlas /Volumes/Code/plate-fontid/fontid_data/atlas --shortlist 50 --top 3
+python -m scripts.compact_glyph_space match out/fontid-full-styles-1/atlases/atlas "Skippy Sharp" out/compact-glyph-space-v1 --text "Skippy Sharp" --candidate-atlas ../plate-fontid/fontid_data/atlas --shortlist 50 --top 3
 ```
 
 The text score uses estimated atlas spacing and a bounded horizontal scale.
@@ -76,10 +76,10 @@ contain distinct family names.
 ## Reproduction
 
 ```sh
-python -m scripts.diagnose_typographic_retrieval /Volumes/Code/plate-fontid/fontid_data/atlas out/typographic-space-google-v1 out/retrieval-diagnostic-new.json
-python -m scripts.bench_compact_glyphs /Volumes/Code/plate-fontid/fontid_data/atlas out/font-shape-index-v1 out/compact-benchmark-new.json
+python -m scripts.diagnose_typographic_retrieval ../plate-fontid/fontid_data/atlas out/typographic-space-google-v1 out/retrieval-diagnostic-new.json
+python -m scripts.bench_compact_glyphs ../plate-fontid/fontid_data/atlas out/font-shape-index-v1 out/compact-benchmark-new.json
 python -m scripts.compact_glyph_space index out/font-shape-index-v1 out/compact-index-new --height 12 --width 6
-python -m scripts.bench_compact_catalog /Volumes/Code/plate-fontid/fontid_data/atlas out/compact-glyph-space-v1 out/catalog-benchmark-new.json
+python -m scripts.bench_compact_catalog ../plate-fontid/fontid_data/atlas out/compact-glyph-space-v1 out/catalog-benchmark-new.json
 ```
 
 Individual cases and results are recorded in the JSON reports under `out`.

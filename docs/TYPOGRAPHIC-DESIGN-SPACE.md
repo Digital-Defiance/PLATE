@@ -30,9 +30,9 @@ optimization with a small penalty for moving away from the default.
 Run these from the PLATE root with the project Python environment.
 
 ```sh
-python -m scripts.typographic_space index /Volumes/Code/plate-fontid/fontid_data out/space-new
+python -m scripts.typographic_space index ../plate-fontid/fontid_data out/space-new
 python -m scripts.typographic_space match out/fontid-full-styles-1/atlases/atlas "Skippy Sharp" out/space-new --layout-weight 0.5
-python -m scripts.search_variable_space index /Volumes/Code/plate-fontid/google-fonts/ofl out/variable-new --limit 128
+python -m scripts.search_variable_space index ../plate-fontid/google-fonts/ofl out/variable-new --limit 128
 python -m scripts.search_variable_space match out/fontid-full-styles-1/atlases/atlas "Skippy Sharp" out/variable-new --top 3 --shortlist 8
 ```
 
@@ -97,8 +97,8 @@ retrieval quality over the glyph index.
 ## Reproduce
 
 ```sh
-python -m scripts.bench_typographic_space /Volumes/Code/plate-fontid/fontid_data/atlas out/typographic-space-google-v1 out/space-benchmark-new.json
-python -m scripts.bench_variable_space /Volumes/Code/plate-fontid/google-fonts/ofl out/variable-benchmark-new.json
+python -m scripts.bench_typographic_space ../plate-fontid/fontid_data/atlas out/typographic-space-google-v1 out/space-benchmark-new.json
+python -m scripts.bench_variable_space ../plate-fontid/google-fonts/ofl out/variable-benchmark-new.json
 ```
 
 The Google catalog index is in `out/typographic-space-google-v1`. The

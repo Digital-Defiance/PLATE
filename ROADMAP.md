@@ -9,6 +9,53 @@
 - [ ] Compare a portable open-font tagline fit against the local Helvetica Neue
   result. Collect independent visual preferences on the blinded review.
 
+## Next 4 moves (2026-12-28 repo review at `84c97da`)
+
+Baseline verified at `84c97da`: `350/350` web unit tests, `1,112` collected `pytest` cases
+(`44` passed / `7` expected `xfail` in `test_challenges.py`, `209/209` across the 58 research
+test files), `web/dist/` privacy audit `243/243` clean (`0` leaks), and `0` syntax /
+undefined-name `ruff` bugs.
+
+### Move 1 — Release & packaging hardening
+- [x] **Fix PyPI `sdist` size blocker (`111 MB` → `149 KB`):** added `[tool.hatch.build.targets.sdist]`
+  (`only-include` `src/plate`, `pyproject.toml`, `README.md`, `LICENSE`) + PyPI classifiers/keywords
+  and `test_sdist_excludes_heavy_web_weights` in `tests/test_packaging.py`.
+- [x] **Align CI and Pages deploy workflows:** copied the byte-level `web/dist/` privacy audit into
+  `.github/workflows/deploy-web.yml` before `upload-pages-artifact`; enabled `pytest -q -n auto` in
+  `.github/workflows/ci.yml` and removed `--exclude src/plate/stages/order.py`.
+- [x] **Zero out remaining `ruff` debt:** cleaned all 22 `F401` unused imports and 4 `F841` unused
+  variables across `src/plate/`, `tests/`, and `scripts/` (`ruff check` exits `0`).
+- [x] **Remove hardcoded `/Volumes/Code/PLATE` paths:** updated `plate.sh`, `README.md`,
+  `web/fonts/README.md`, `HANDOFF.md`, and 9 `docs/*.md` files to relative paths.
+
+### Move 2 — Cut browser FontID download size in half (`86.16 MB` → `43.09 MB` FP16 ONNX)
+- [x] Added reproducible weight-only FP16 converter `scripts/quantize_fontid_onnx_fp16.py`
+  (keeps float32 I/O & compute kernels for universal `onnxruntime-web` WASM SIMD compatibility;
+  16-sample cosine parity `mean = 0.99993893`, `min = 0.99983811`).
+- [x] Replaced `web/fonts/fontid/embedder.onnx` (`43.09 MB`, `50.0%` smaller; `web/dist/` dropped
+  `184.88 MB` → **`141.82 MB`**) and refreshed SHA-256 pins in `web/fonts/fontid-confidence.json`
+  and `web/fonts/fontid/references/manifest.json`.
+- [x] Verified in Chromium: `found-lines.mjs` produces identical matches (`DM Sans 84%`,
+  `Calistoga 80%`, loose box `DM Sans 85%`).
+
+### Move 3 — Web ↔ CLI outlined-lettering grouping parity & curved seal connector words
+- [x] Extended `src/plate/stages/text_group.py` to bundle **tilted straight (`±45°`) and circular-arc**
+  outlined glyph runs (PCA minor-axis + Kåsa least-squares circle fit) without changing path
+  geometry or paint order.
+- [x] Exposed `groupText` (`"Group letter outlines"`, default `false`) across `src/plate/web.py`,
+  `web/src/protocol.ts`, and `web/src/settings.ts` (+ `tests/test_web_config.py`, `spike/settings.test.ts`).
+- [x] Upgraded `mergeArcWordChains()` in `web/src/text-fit.ts` to absorb 1–2 letter bridge words
+  (`"OF"`, `"&"`, `"CO"`) lying on the fitted circle between longer seal words.
+
+### Move 4 — Attack closest authored structural targets (`EMBER` & `ORBIT`)
+- [x] **Audited `logo_ember_crest` via `challenge_diff` (`expected=51, actual=51, matched=45, split=0, merged=3`):**
+  all 3 merges are same-colour touching components (`shield + name-ribbon` Navy, `cheeks + muzzle` Cream,
+  `nose + mouth` Navy) — confirmed as the documented `R3` classical colour-only ceiling rather than a
+  geometry bug.
+- [ ] **`ORBIT`** (`expected=34, actual=38, matched=34, missing=0, extra=4, split=0, merged=0`):
+  zero missing objects, zero splits, zero merges; only 4 extra fragments (`Pink_shape`, `Navy_shape_3`,
+  `Tan_ellipse`, `Pink_shape_2`) remain alongside 10 matched low-IoU shapes. Next focused engine task.
+
 Updated: 2026-12-19. Latest owner direction: optional local recognition and **editable
 SVG text with font matching, curved baselines and fitted spacing**; see the renewed
 milestone below. Editable SVG is the delivery target. VectorCraft is available

@@ -5,7 +5,7 @@
   "sha256": {
     "index.json": "d776b98351bf7b59e6747c6df0ea8d5646f895e035c46635eb31cbc6349f84ab",
     "index.i8.bin": "49eae38239db31400c69d20e1a71906b10d699663e459c341a4abd3d5de7aa51",
-    "embedder.onnx": "7780dbc3f3a353bb279697497484718317f0b83eb40d3afa2d6b1d16c4a2c803"
+    "embedder.onnx": "9275ddd10292d4fb8975ca72347f089b1b6de7e435857b466f2e759bb244ba12"
   },
   "scope": "Synthetic family-split test; catalog-excluded unknowns. Advisory only."
 }

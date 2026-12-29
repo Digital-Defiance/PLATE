@@ -9,15 +9,13 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
 
-import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from scripts import rerank_from_atlases as rfa
 from scripts.bench_fontid_real_wordmarks import read_crop, source_cases
-from scripts.bench_fontid_text_rerank import ink_bounds
 
 
 def render_var_font(

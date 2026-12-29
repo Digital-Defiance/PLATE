@@ -98,6 +98,7 @@ export interface PlateConfig {
   strokes?: boolean;
   gradients?: boolean;
   removeBackground?: boolean;
+  groupText?: boolean;
   /** Advanced, off by default: empty/whitespace leaves LM Studio naming disabled. */
   vlmUrl?: string;
   vlmModel?: string;

@@ -69,3 +69,12 @@ def test_version_strings_agree():
 def test_console_script_points_at_cli_main():
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
     assert meta["project"]["scripts"]["plate"] == "plate.cli:main"
+
+
+def test_sdist_excludes_heavy_web_weights():
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    sdist_cfg = meta["tool"]["hatch"]["build"]["targets"]["sdist"]
+    included = set(sdist_cfg.get("only-include", []))
+    assert "src/plate" in included
+    assert "pyproject.toml" in included
+    assert not any(p.startswith("web") or p.startswith("samples") for p in included)

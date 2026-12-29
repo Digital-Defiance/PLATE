@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import sqlite3
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 

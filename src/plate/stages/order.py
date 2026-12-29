@@ -293,7 +293,6 @@ def _merge_compound_siblings(seg: Segmentation, transparent: np.ndarray,
             circ, rms, cov = fit_circle(hull)
             radius = circ.rx
             cset = set(cluster)
-            first = min(cluster)
             vmask = Mask.from_full(vis)
             # ----- Circle-arm on-ring analysis (Task 5 / R6a). -----
             # The whole-cluster hull circle fit is blind to fragments pooled INSIDE the

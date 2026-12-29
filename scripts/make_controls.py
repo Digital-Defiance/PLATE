@@ -105,7 +105,6 @@ def t3_rotated_ellipse():
     big = 4
     w = h = 320
     im = Image.new("RGBA", (w * big, h * big), WHITE)
-    d = ImageDraw.Draw(im)
     # draw an axis-aligned tall ellipse on its own layer, then rotate the layer
     lyr = Image.new("RGBA", (w * big, h * big), (0, 0, 0, 0))
     ld = ImageDraw.Draw(lyr)

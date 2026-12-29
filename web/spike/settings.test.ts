@@ -73,6 +73,7 @@ function defaultBoolean(): Record<BooleanLever, boolean> {
     strokes: BOOLEAN_SPECS.strokes.default,
     gradients: BOOLEAN_SPECS.gradients.default,
     removeBackground: BOOLEAN_SPECS.removeBackground.default,
+    groupText: BOOLEAN_SPECS.groupText.default,
   };
 }
 
@@ -84,6 +85,7 @@ function noneTouched(): SettingsState["touched"] {
       strokes: false,
       gradients: false,
       removeBackground: false,
+      groupText: false,
     },
   };
 }

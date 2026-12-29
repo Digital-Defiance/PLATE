@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 import torch
-from PIL import Image
 
 from train_glyph_reranker import Encoder, degrade, font_files, glyph, tensor
 

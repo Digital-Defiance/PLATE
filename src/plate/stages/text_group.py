@@ -64,7 +64,7 @@ def _cluster_text_siblings(
     for i in range(len(items)):
         _, ni, (ax0, ay0, ax1, ay1) = items[i]
         ah = ay1 - ay0
-        acy = 0.5 * (ay0 + ay1)
+        acx, acy = 0.5 * (ax0 + ax1), 0.5 * (ay0 + ay1)
         for j in range(i + 1, len(items)):
             _, nj, (bx0, by0, bx1, by1) = items[j]
             if _color_dist(ni.color, nj.color) > 18.0:
@@ -73,12 +73,23 @@ def _cluster_text_siblings(
             if max(ah, bh) / max(1.0, min(ah, bh)) > 2.2:
                 continue
             h_ref = max(ah, bh)
-            bcy = 0.5 * (by0 + by1)
-            # Baseline or vertical-centre alignment within ~0.45 * height.
-            if abs(acy - bcy) > 0.45 * h_ref and abs(ay1 - by1) > 0.35 * h_ref:
-                continue
+            bcx, bcy = 0.5 * (bx0 + bx1), 0.5 * (by0 + by1)
             gap_x = max(0.0, max(ax0, bx0) - min(ax1, bx1))
-            if gap_x > 1.25 * h_ref:
+            gap_y = max(0.0, max(ay0, by0) - min(ay1, by1))
+            edge_gap = float(np.hypot(gap_x, gap_y))
+            dx, dy = abs(bcx - acx), abs(bcy - acy)
+            # Horizontal baseline/centre alignment.
+            horizontal_ok = (
+                (abs(acy - bcy) <= 0.45 * h_ref or abs(ay1 - by1) <= 0.35 * h_ref)
+                and gap_x <= 1.25 * h_ref
+            )
+            # Tilted straight or gentle circular-arc neighbours (up to ~45 deg slope).
+            tilted_ok = (
+                dx >= 0.35 * h_ref
+                and dy <= dx * 1.15
+                and edge_gap <= 1.25 * h_ref
+            )
+            if not (horizontal_ok or tilted_ok):
                 continue
             ri, rj = find(i), find(j)
             if ri != rj:
@@ -88,7 +99,42 @@ def _cluster_text_siblings(
     for pos in range(len(items)):
         clusters.setdefault(find(pos), []).append(pos)
 
-    valid_clusters = [sorted(c) for c in clusters.values() if len(c) >= 3]
+    def _is_line_or_arc(positions: list[int]) -> bool:
+        if len(positions) < 3:
+            return False
+        pts = np.array(
+            [[0.5 * (items[p][2][0] + items[p][2][2]), 0.5 * (items[p][2][1] + items[p][2][3])] for p in positions],
+            dtype=float,
+        )
+        h_med = float(np.median([items[p][2][3] - items[p][2][1] for p in positions]))
+        # 1. Check collinearity (horizontal or tilted line via PCA minor axis).
+        c = pts - pts.mean(axis=0)
+        if len(pts) == 3:
+            return True
+        _, _, vt = np.linalg.svd(c, full_matrices=False)
+        line_rms = float(np.sqrt(np.mean((c @ vt[1]) ** 2)))
+        if line_rms <= 0.45 * h_med:
+            return True
+        # 2. Check circular arc (Kåsa least-squares circle fit on 4+ glyph centres).
+        if len(pts) >= 4:
+            x, y = pts[:, 0], pts[:, 1]
+            A = np.column_stack([x, y, np.ones(len(pts))])
+            b = x * x + y * y
+            try:
+                sol, *_ = np.linalg.lstsq(A, b, rcond=None)
+                cx, cy = 0.5 * sol[0], 0.5 * sol[1]
+                r_sq = sol[2] + cx * cx + cy * cy
+                if r_sq > 0:
+                    r = float(np.sqrt(r_sq))
+                    if 1.2 * h_med <= r <= 60.0 * h_med:
+                        radii = np.hypot(x - cx, y - cy)
+                        if float(np.max(np.abs(radii - r))) <= 0.5 * h_med:
+                            return True
+            except np.linalg.LinAlgError:
+                pass
+        return False
+
+    valid_clusters = [sorted(c) for c in clusters.values() if _is_line_or_arc(c)]
     if not valid_clusters:
         return nodes, 0
 

@@ -1,5 +1,24 @@
 # STATUS (update this at the end of every work session)
 
+## Executed 4-move roadmap: `sdist` `111 MB → 149 KB`, FP16 FontID ONNX (`-43 MB`), tilted/arc `groupText`, `ruff` 0 errors
+
+- **Move 1 — Release & packaging hardening:**
+  - `pyproject.toml`: added `[tool.hatch.build.targets.sdist]` (`only-include` `src/plate`, `pyproject.toml`, `README.md`, `LICENSE`) + PyPI classifiers/keywords; verified `uv build --sdist` dropped **`111 MB` → `149 KB`**. Pinned in `tests/test_packaging.py::test_sdist_excludes_heavy_web_weights`.
+  - `.github/workflows/deploy-web.yml` & `.github/workflows/ci.yml`: added the byte-level `web/dist/` privacy audit before `upload-pages-artifact`; enabled `pytest -q -n auto` in `ci.yml` and removed the `order.py` ruff exclusion.
+  - Cleaned all 22 `F401` unused imports and 4 `F841` unused variables across `src/plate/`, `tests/`, and `scripts/` (`ruff check src/plate/ tests/ scripts/` exits `0`).
+  - Replaced hardcoded `/Volumes/Code/...` paths in `plate.sh`, `README.md`, `web/fonts/README.md`, `HANDOFF.md`, and 9 `docs/*.md` files.
+- **Move 2 — Weight-only FP16 FontID ONNX (`scripts/quantize_fontid_onnx_fp16.py`):**
+  - Converted 77 float32 initializers in `web/fonts/fontid/embedder.onnx` to FP16 with float32 `Cast` nodes (`86.16 MB` → **`43.09 MB`**, **50.0% smaller**; `web/dist/` dropped `184.88 MB` → **`141.82 MB`**).
+  - Verified 16-sample cosine parity (`mean = 0.99993893`, `min = 0.99983811`, `max_abs_diff = 0.002350`), refreshed SHA-256 pins in `web/fonts/fontid-confidence.json` & `web/fonts/fontid/references/manifest.json`, and verified identical Chromium matches in `found-lines.mjs` (`DM Sans 84%`, `Calistoga 80%`, loose box `DM Sans 85%`).
+- **Move 3 — Web ↔ CLI outlined-lettering grouping parity & curved seal connectors:**
+  - Extended `src/plate/stages/text_group.py` to bundle **tilted straight (`±45°`) and circular-arc** outlined glyph runs (PCA minor axis + Kåsa least-squares circle fit).
+  - Exposed `groupText` (`"Group letter outlines"`, default `false`) across `src/plate/web.py`, `web/src/protocol.ts`, and `web/src/settings.ts`.
+  - Upgraded `mergeArcWordChains()` (`web/src/text-fit.ts`) to absorb 1–2 letter bridge words (`"OF"`, `"&"`, `"CO"`) between curved seal words.
+- **Move 4 — `EMBER` & `ORBIT` structural audit (`challenge_diff`):**
+  - `logo_ember_crest`: `expected=51, actual=51, matched=45, split=0, merged=3` — all 3 merges are same-colour touching components (`R3` classical colour-only ceiling).
+  - `logo_orbit_wordmark`: `expected=34, actual=38, matched=34, missing=0, extra=4, split=0, merged=0` — only 4 extra fragments (`Pink_shape`, `Navy_shape_3`, `Tan_ellipse`, `Pink_shape_2`) remain.
+- **Verification:** `ruff check src/plate/ tests/ scripts/` **0 errors**; Python **39/39** passed (`test_web_config`, `test_packaging`, `test_ci_workflow`, `test_deploy_workflow`, `test_text_group`); Web `tsc --noEmit` + `tsconfig.node.json` clean, **351/351** unit tests passed, `web/dist/` privacy audit **243/243** clean (`141.82 MB`); Chromium E2Es `found-lines.mjs`, `jpeg-parity.mjs` (`SHA-256` match), and `preview-controls.mjs` all **PASS**.
+
 ## Research Force combined text export
 
 - The [combined browser run](out/research-force-combined-v1/) applies the

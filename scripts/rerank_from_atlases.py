@@ -612,7 +612,6 @@ def render_overlay(query_gray: np.ndarray, candidate_gray: np.ndarray, width: in
 def render_comparison_sheet(panels: Sequence[Tuple[str, np.ndarray, List[dict]]], out_path: Path) -> None:
     """Save a visual comparison sheet with source crop, top fits, and pixel overlays."""
     row_h = 128
-    top_pad = 24
     cols = 4  # up to 4 top fits per row
     col_w = 320
     sheet_w = 24 + cols * col_w

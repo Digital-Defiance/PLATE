@@ -103,7 +103,6 @@ def split_unseen(families, seed):
 
 def make_model(config):
     import timm
-    import torch
     from torch import nn
     import torch.nn.functional as F
 
@@ -161,7 +160,6 @@ def embed_batches(model, groups, device, batch_size=16):
 
 
 def evaluate(model, families, index, names, device, seed, words=EVAL_WORDS):
-    import torch
     rng = np.random.default_rng(seed)
     unique, ids = np.unique(names, return_inverse=True)
     records, groups = [], []

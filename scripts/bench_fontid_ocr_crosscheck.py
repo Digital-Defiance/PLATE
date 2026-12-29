@@ -5,7 +5,6 @@ import io
 import json
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 
 from scripts.bench_fontid_missing_letters import character_count

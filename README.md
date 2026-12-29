@@ -112,7 +112,7 @@ acceptance gates are tracked in [ROADMAP.md](ROADMAP.md).
 ## Install
 
 ```bash
-cd /Volumes/Code/PLATE
+git clone https://github.com/Digital-Defiance/PLATE.git && cd PLATE
 python3.11 -m venv .venv && source .venv/bin/activate   # use a 3.10+ interpreter; macOS system python3 may be 3.9
 pip install -e ".[dev,render]"      # dev = pytest + ruff; render = cairosvg
 plate doctor                        # check deps and whether LM Studio is reachable

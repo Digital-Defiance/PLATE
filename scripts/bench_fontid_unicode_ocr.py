@@ -13,7 +13,6 @@ import random
 import unicodedata
 
 from scripts.bench_google_latin_coverage import SAMPLES
-from scripts.build_google_latin_coverage import slug
 
 WORDS = {k: v for k, v in SAMPLES.items() if k != "ascii"}
 WORDS["ascii"] = SAMPLES["ascii"]

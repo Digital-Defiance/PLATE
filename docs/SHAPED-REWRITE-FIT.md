@@ -57,10 +57,10 @@ It does not establish real-logo or multilingual performance.
 ## Reproduce
 
 ```sh
-python -m scripts.bench_shaped_rewrites /Volumes/Code/plate-fontid/fontid_data/atlas out/typographic-space-google-v1 /Volumes/Code/plate-fontid/google-fonts out/shaped-rewrites-new.json
-python -m scripts.bench_axis_rewrite_holdout /Volumes/Code/plate-fontid/fontid_data/atlas out/typographic-space-google-v1 /Volumes/Code/plate-fontid/google-fonts out/axis-rewrite-new.json
-python -m scripts.bench_axis_rewrite_holdout /Volumes/Code/plate-fontid/fontid_data/atlas out/typographic-space-google-v1 /Volumes/Code/plate-fontid/google-fonts out/axis-rewrite-unseen-phrases-new.json --phrase-set unseen --seed 2026
-python -m scripts.render_shaped_rewrites out/shaped-rewrites-new.json /Volumes/Code/plate-fontid/fontid_data/atlas /Volumes/Code/plate-fontid/google-fonts out/shaped-rewrites-new.png
+python -m scripts.bench_shaped_rewrites ../plate-fontid/fontid_data/atlas out/typographic-space-google-v1 ../plate-fontid/google-fonts out/shaped-rewrites-new.json
+python -m scripts.bench_axis_rewrite_holdout ../plate-fontid/fontid_data/atlas out/typographic-space-google-v1 ../plate-fontid/google-fonts out/axis-rewrite-new.json
+python -m scripts.bench_axis_rewrite_holdout ../plate-fontid/fontid_data/atlas out/typographic-space-google-v1 ../plate-fontid/google-fonts out/axis-rewrite-unseen-phrases-new.json --phrase-set unseen --seed 2026
+python -m scripts.render_shaped_rewrites out/shaped-rewrites-new.json ../plate-fontid/fontid_data/atlas ../plate-fontid/google-fonts out/shaped-rewrites-new.png
 ```
 
 Set `PLATE_HARFBUZZ` and `PLATE_FREETYPE` to shared-library paths if automatic

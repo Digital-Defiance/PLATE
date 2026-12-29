@@ -48,3 +48,28 @@ def test_cli_group_text_flag(controls_dir: Path, tmp_path: Path):
     rc = cli.main(["trace", str(png), "-o", str(out), "--group-text"])
     assert rc == 0
     assert 'data-name="Text group"' in out.read_text()
+
+
+def test_group_outlined_text_bundles_tilted_and_arc_glyphs():
+    import math
+    # Tilted straight line (~-18 deg)
+    tilted = [_glyph_node(i, 20 + i * 22, 100 - i * 7, w=12, h=20) for i in range(4)]
+    tree_t, created_t = group_outlined_text([n for n, _ in tilted], [s for _, s in tilted], (240, 240))
+    assert created_t == 1 and len(tree_t) == 1 and len(tree_t[0].children) == 4
+
+    # Curved circular seal arc (6 glyphs around radius 110)
+    arc = []
+    for i, deg in enumerate([-130, -116, -102, -88, -74, -60]):
+        rad = math.radians(deg)
+        cx = int(160 + 110 * math.cos(rad))
+        cy = int(170 + 110 * math.sin(rad))
+        arc.append(_glyph_node(i, cx - 6, cy - 10, w=12, h=20))
+    tree_a, created_a = group_outlined_text([n for n, _ in arc], [s for _, s in arc], (320, 320))
+    assert created_a == 1 and len(tree_a) == 1 and len(tree_a[0].children) == 6
+
+
+def test_web_build_config_supports_group_text():
+    from plate.web import build_config
+    assert build_config({"groupText": True}).group_text is True
+    assert build_config({"group_text": True}).group_text is True
+    assert build_config({}).group_text is False

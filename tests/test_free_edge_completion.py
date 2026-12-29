@@ -144,7 +144,6 @@ def test_abutting_rect_is_not_completed_into_its_neighbour():
 # threshold are all unchanged (GC-5). These pin the moved number and the preserved negative.
 
 
-import tempfile
 from pathlib import Path
 
 import pytest

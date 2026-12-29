@@ -41,9 +41,9 @@ Use the separate FontID environment with PyTorch, timm, ONNX Runtime, fontTools,
 
 ```bash
 python -m scripts.build_fontid_script_index \
-  --fonts /Volumes/Code/plate-fontid/google-fonts \
+  --fonts ../plate-fontid/google-fonts \
   --index web/fonts/fontid \
-  --checkpoint /Volumes/Code/plate-fontid/runs/google1/best.pt \
+  --checkpoint ../plate-fontid/runs/google1/best.pt \
   --out out/fontid-script-index-new --device mps
 
 cd web

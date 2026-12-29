@@ -170,6 +170,35 @@ jobs:
           echo "Publish directory contents:"
           ls -l web/dist
 
+      - name: Audit web/dist for private paths and commercial-only strings
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+
+          dist = pathlib.Path("web/dist")
+          assert (dist / "index.html").is_file(), "missing web/dist/index.html"
+          banned = [
+              b"/Volumes/",
+              b"/Users/",
+              b"adobe-screenshot",
+              b"plate-fontid",
+              b"adobe_to_ofl",
+          ]
+          bad = []
+          for path in sorted(dist.rglob("*")):
+              if not path.is_file():
+                  continue
+              data = path.read_bytes()
+              for needle in banned:
+                  if needle in data:
+                      bad.append((str(path), needle.decode("utf-8", "replace")))
+          if bad:
+              print("Privacy audit failed — forbidden bytes in web/dist:", bad, file=sys.stderr)
+              sys.exit(1)
+          print(f"Privacy audit passed across {sum(1 for p in dist.rglob('*') if p.is_file())} built files.")
+          PY
+
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

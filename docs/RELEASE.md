@@ -1,7 +1,7 @@
 # Releasing PLATE and updating the Homebrew tap
 
 PLATE ships to macOS users through the Digital Defiance tap
-(`/Volumes/Code/homebrew-tap`, GitHub `Digital-Defiance/homebrew-tap`):
+(`../homebrew-tap`, GitHub `Digital-Defiance/homebrew-tap`):
 
 ```sh
 brew tap digital-defiance/tap
@@ -33,13 +33,13 @@ for what is a headless CLI. The installed keg is about 313 MB.
    ```
 6. Generate the formula (needs pypi.org access):
    ```sh
-   .venv/bin/python scripts/make_brew_formula.py "$URL" <sha256> -o /Volumes/Code/homebrew-tap/Formula/plate.rb
+   .venv/bin/python scripts/make_brew_formula.py "$URL" <sha256> -o ../homebrew-tap/Formula/plate.rb
    ```
    If dependency versions changed, update `PINS` in the script first from
    `pip freeze` of a clean `pip install '.[render]'` venv that passed the test suite.
 7. Verify from the tap working copy before pushing it:
    ```sh
-   cd /Volumes/Code/homebrew-tap
+   cd ../homebrew-tap
    brew style Formula/plate.rb
    HOMEBREW_NO_INSTALL_FROM_API=1 brew install --build-from-source ./Formula/plate.rb   # or via a local tap
    brew test plate && brew audit --strict plate

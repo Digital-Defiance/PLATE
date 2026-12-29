@@ -119,7 +119,7 @@ jobs:
           uv pip install --python .venv/bin/python -e ".[dev,render]" pyarrow
 
       - name: Run ruff lint check
-        run: .venv/bin/ruff check --exclude src/plate/stages/order.py src/plate/ tests/test_cache_and_watch.py tests/test_ci_workflow.py
+        run: .venv/bin/ruff check src/plate/ tests/ scripts/
 
       - name: Run pytest suite
-        run: .venv/bin/python -m pytest -q
+        run: .venv/bin/python -m pytest -q -n auto

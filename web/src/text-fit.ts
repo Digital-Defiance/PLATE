@@ -1500,7 +1500,12 @@ export function mergeArcWordChains(found: LineChain[]): LineChain[] {
           }
         }
         const gapArc = minDelta * fit.r;
-        const maxGap = A.members.length >= 3 && B.members.length >= 3 ? 4.5 * size : 2.8 * size;
+        const isShortBridge = A.members.length <= 2 || B.members.length <= 2;
+        const maxGap = A.members.length >= 3 && B.members.length >= 3
+          ? 4.5 * size
+          : isShortBridge
+            ? 3.2 * size
+            : 2.8 * size;
         if (gapArc > maxGap) continue;
         result[i] = { members: all, size: median(all.map(m => m.size)), model: "circle" };
         result.splice(j, 1);

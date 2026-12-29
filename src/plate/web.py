@@ -75,6 +75,8 @@ LEVER_MAP: dict[str, str] = {
     "gradients": "gradients",
     "removeBackground": "remove_background",
     "remove_background": "remove_background",
+    "groupText": "group_text",
+    "group_text": "group_text",
     # advanced LM Studio naming (off unless vlmUrl is a non-empty string)
     "vlmUrl": "vlm_url",
     "vlm_url": "vlm_url",

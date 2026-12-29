@@ -184,7 +184,6 @@ def test_extract_alnum_spans_ignores_periods_and_refines_tracking(tmp_path: Path
     gray, _ = rfa.composite_word(font, "LANTERN. ECHO.", tracking=0.17)
     # Paint two tiny period dots so the crop mimics OCR text with trailing periods.
     canvas = Image.fromarray(gray).convert("L")
-    draw = ImageDraw.Draw(canvas)
     # Insert space+dot near the middle and end by widening slightly.
     arr = np.asarray(canvas)
     crop = rfa.ink_bounds(arr)

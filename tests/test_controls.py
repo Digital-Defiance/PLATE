@@ -14,8 +14,6 @@ Soft signal : golden .svg comparison (tests/golden/controls/<name>.svg).
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 import warnings
 from pathlib import Path
 
@@ -24,7 +22,7 @@ import pytest
 from plate import pipeline
 from plate.config import Config
 
-from controls import ANGLE_TOL, CONTROLS, TOL, Control, Obj
+from controls import CONTROLS, TOL, Control
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).resolve().parent / "golden" / "controls"

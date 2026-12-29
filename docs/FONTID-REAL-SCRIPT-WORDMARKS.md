@@ -33,9 +33,9 @@ The fetcher verifies hashes and stops on rate limiting. Resume later if needed. 
 
 ```sh
 PYTHONPATH=/tmp/plate-shaping-deps OPENBLAS_NUM_THREADS=1 python -m scripts.evaluate_fontid_real_script_wordmarks \
-  --checkpoint /Volumes/Code/plate-fontid/runs/google1/best.pt \
+  --checkpoint ../plate-fontid/runs/google1/best.pt \
   --index web/fonts/fontid --references web/fonts/fontid/references \
-  --fonts /Volumes/Code/plate-fontid/google-fonts \
+  --fonts ../plate-fontid/google-fonts \
   --crops out/real-script-crops-new --out out/fontid-real-script-eval-new --device mps
 ```
 

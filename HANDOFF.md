@@ -1212,7 +1212,7 @@ occluders. `stages/strokes.py` contains straight/open-curve and complete closed-
 ## Commands
 
 ```sh
-cd /Volumes/Code/PLATE
+cd .
 DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/pytest -q
 DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/plate bench samples -o /tmp/plate-bench
 DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib .venv/bin/plate bench samples/challenges -o /tmp/plate-challenge-bench

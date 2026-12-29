@@ -6,7 +6,7 @@ the trained FontID export from `plate-fontid`.
 After training on Google data and exporting `web_model`, build with
 
 ```bash
-PLATE_FONTID_MODEL=/Volumes/Code/plate-fontid/web_model npm --prefix web run build
+PLATE_FONTID_MODEL=/path/to/plate-fontid/web_model npm --prefix web run build
 uv build --wheel --out-dir web/dist
 ```
 

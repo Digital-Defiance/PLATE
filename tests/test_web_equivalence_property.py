@@ -34,7 +34,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from PIL import Image
 
-from plate import pipeline, web
+from plate import pipeline
 from plate.config import PRESETS
 from plate.web import LEVER_MAP, NUMERIC_RANGES, build_config, convert_bytes
 

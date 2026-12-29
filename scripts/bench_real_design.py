@@ -13,7 +13,6 @@ import io
 import json
 import shutil
 import subprocess
-import sys
 import time
 import unicodedata
 import xml.etree.ElementTree as ET

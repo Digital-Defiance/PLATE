@@ -36,7 +36,7 @@ from plate.web import (
 _INT_LEVERS = frozenset({"max_colors", "work_size"})
 
 # Boolean toggle levers exposed by the UI.
-_BOOL_FIELDS = ("snap_primitives", "strokes", "gradients", "remove_background")
+_BOOL_FIELDS = ("snap_primitives", "strokes", "gradients", "remove_background", "group_text")
 
 # UI aliases grouped by the Config field they resolve to, so the generator can pick
 # either the camelCase or snake_case spelling for the same lever.

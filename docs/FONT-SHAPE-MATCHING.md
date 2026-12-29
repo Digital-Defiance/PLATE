@@ -11,7 +11,7 @@ space or variable-axis optimization.
 From the repository root, using the project Python environment
 
 ```sh
-python scripts/font_shape_finder.py index /Volumes/Code/plate-fontid/fontid_data out/font-shape-index-new
+python scripts/font_shape_finder.py index ../plate-fontid/fontid_data out/font-shape-index-new
 python scripts/font_shape_finder.py match out/fontid-full-styles-1/atlases/atlas skippy-sharp__pynt-n4 out/font-shape-index-new --text 'Skippy Sharp' --top 5
 python scripts/font_shape_finder.py draft out/fontid-full-styles-1/atlases/atlas skippy-sharp__pynt-n4 /tmp/shape-draft.svg
 ```

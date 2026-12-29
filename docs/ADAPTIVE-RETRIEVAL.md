@@ -32,8 +32,8 @@ families. Fixed 500 is the stronger starting point for further evaluation.
 ## Reproduction
 
 ```sh
-python -m scripts.bench_adaptive_retrieval /Volumes/Code/plate-fontid/fontid_data/atlas out/compact-glyph-space-v1 out/adaptive-new
-python -m scripts.adaptive_retrieval out/fontid-full-styles-1/atlases/atlas "Skippy Sharp" out/compact-glyph-space-v1 /Volumes/Code/plate-fontid/fontid_data/atlas "Skippy Sharp" out/adaptive-retrieval-v1/policy.json
+python -m scripts.bench_adaptive_retrieval ../plate-fontid/fontid_data/atlas out/compact-glyph-space-v1 out/adaptive-new
+python -m scripts.adaptive_retrieval out/fontid-full-styles-1/atlases/atlas "Skippy Sharp" out/compact-glyph-space-v1 ../plate-fontid/fontid_data/atlas "Skippy Sharp" out/adaptive-retrieval-v1/policy.json
 ```
 
 The local report and policy are in `out/adaptive-retrieval-v1`.
@@ -157,9 +157,9 @@ PYTHONPATH=/path/to/PLATE python -m scripts.bench_crop_width_rhythm \
 ```
 
 ```sh
-python -m scripts.bench_real_adaptive out/fontid-real-wordmarks-v1/review-input-v2/manifest.json /Volumes/Code/plate-fontid/fontid_data/atlas out/compact-glyph-space-v1 out/adaptive-retrieval-v1/policy.json out/adaptive-real-new.json
-python -m scripts.resolve_atlas_fonts out/adaptive-real-new.json /Volumes/Code/plate-fontid/fontid_data/atlas /Volumes/Code/plate-fontid/google-fonts out/adaptive-real-resolved-new.json
-python -m scripts.render_adaptive_real out/adaptive-real-resolved-new.json /Volumes/Code/plate-fontid/fontid_data/atlas out/adaptive-real-new.png
+python -m scripts.bench_real_adaptive out/fontid-real-wordmarks-v1/review-input-v2/manifest.json ../plate-fontid/fontid_data/atlas out/compact-glyph-space-v1 out/adaptive-retrieval-v1/policy.json out/adaptive-real-new.json
+python -m scripts.resolve_atlas_fonts out/adaptive-real-new.json ../plate-fontid/fontid_data/atlas ../plate-fontid/google-fonts out/adaptive-real-resolved-new.json
+python -m scripts.render_adaptive_real out/adaptive-real-resolved-new.json ../plate-fontid/fontid_data/atlas out/adaptive-real-new.png
 ```
 
 ## Held out family evaluation

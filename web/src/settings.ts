@@ -90,7 +90,8 @@ export type BooleanLever =
   | "snapPrimitives"
   | "strokes"
   | "gradients"
-  | "removeBackground";
+  | "removeBackground"
+  | "groupText";
 
 /**
  * Engine-sane range and default for one numeric slider. `min`/`max` mirror
@@ -186,6 +187,11 @@ export const BOOLEAN_SPECS: Record<BooleanLever, BooleanSpec> = {
     label: "Remove background",
     hint: "Make the background colour transparent, including holes such as letter counters. Areas of that colour with artwork on or inside them stay.",
   },
+  groupText: {
+    default: false,
+    label: "Group letter outlines",
+    hint: "Bundle aligned same-colour outlined letters (straight, tilted, or curved) into named Text group layers without altering paths.",
+  },
 };
 
 /**
@@ -255,6 +261,7 @@ function defaultBoolean(): Record<BooleanLever, boolean> {
     strokes: BOOLEAN_SPECS.strokes.default,
     gradients: BOOLEAN_SPECS.gradients.default,
     removeBackground: BOOLEAN_SPECS.removeBackground.default,
+    groupText: BOOLEAN_SPECS.groupText.default,
   };
 }
 
@@ -266,6 +273,7 @@ function noneTouched(): SettingsState["touched"] {
       strokes: false,
       gradients: false,
       removeBackground: false,
+      groupText: false,
     },
   };
 }

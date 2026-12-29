@@ -40,11 +40,11 @@ The most useful next experiment is to build script references for a larger catal
 Use the separate FontID training environment with PyTorch, timm, ONNX Runtime, fontTools, NumPy, Pillow, OpenCV, uharfbuzz and freetype-py. The example paths refer to the local FontID checkout. Run from the PLATE root. Output directories must be new.
 
 ```bash
-python -c 'import torch,json; c=torch.load("/Volumes/Code/plate-fontid/runs/google1/best.pt",map_location="cpu",weights_only=True); json.dump(c["holdout_families"],open("/tmp/plate-fontid-holdouts.json","w"))'
-python -m scripts.build_unicode_font_corpus /Volumes/Code/plate-fontid/google-fonts out/unicode-training-corpus-v1 --index web/fonts/fontid/index.json --holdouts /tmp/plate-fontid-holdouts.json --families-per-group 64
-python -m scripts.build_unicode_reserved_eval /Volumes/Code/plate-fontid/google-fonts out/unicode-training-corpus-v1/manifest.jsonl out/unicode-reserved-eval-v1
-python -m scripts.train_fontid_unicode_pilot --checkpoint /Volumes/Code/plate-fontid/runs/google1/best.pt --index web/fonts/fontid --manifest out/unicode-training-corpus-v1/manifest.jsonl --out out/fontid-unicode-pilot-v3 --reserved-families out/unicode-reserved-eval-v1/reserved-families.json --device mps --lr 0.00001 --distill-weight 10 --classification-weight 0.25 --replay-weight 8
-OPENBLAS_NUM_THREADS=1 python -m scripts.evaluate_fontid_script_references --checkpoint /Volumes/Code/plate-fontid/runs/google1/best.pt --pilot out/fontid-unicode-pilot-v3/pilot.pt --index web/fonts/fontid --references out/unicode-training-corpus-v1/manifest.jsonl --queries out/unicode-reserved-eval-v1/manifest.jsonl --out out/fontid-script-reference-pilot --device mps
+python -c 'import torch,json; c=torch.load("../plate-fontid/runs/google1/best.pt",map_location="cpu",weights_only=True); json.dump(c["holdout_families"],open("/tmp/plate-fontid-holdouts.json","w"))'
+python -m scripts.build_unicode_font_corpus ../plate-fontid/google-fonts out/unicode-training-corpus-v1 --index web/fonts/fontid/index.json --holdouts /tmp/plate-fontid-holdouts.json --families-per-group 64
+python -m scripts.build_unicode_reserved_eval ../plate-fontid/google-fonts out/unicode-training-corpus-v1/manifest.jsonl out/unicode-reserved-eval-v1
+python -m scripts.train_fontid_unicode_pilot --checkpoint ../plate-fontid/runs/google1/best.pt --index web/fonts/fontid --manifest out/unicode-training-corpus-v1/manifest.jsonl --out out/fontid-unicode-pilot-v3 --reserved-families out/unicode-reserved-eval-v1/reserved-families.json --device mps --lr 0.00001 --distill-weight 10 --classification-weight 0.25 --replay-weight 8
+OPENBLAS_NUM_THREADS=1 python -m scripts.evaluate_fontid_script_references --checkpoint ../plate-fontid/runs/google1/best.pt --pilot out/fontid-unicode-pilot-v3/pilot.pt --index web/fonts/fontid --references out/unicode-training-corpus-v1/manifest.jsonl --queries out/unicode-reserved-eval-v1/manifest.jsonl --out out/fontid-script-reference-pilot --device mps
 ```
 
 The additional evaluation uses `--exclude-manifest` when building the corpus and `scripts.evaluate_fontid_unicode_extra` for scoring. Individual ranks and summaries are saved under each output directory. Model files and generated images remain local.

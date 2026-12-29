@@ -11,7 +11,7 @@ import time
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 from scripts.bench_fontid_robustness import family_split, font_info, select_fonts
 from scripts.evaluate_fontid_independent import GALLERY_WORDS, git_blob_sha
