@@ -3,36 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Font Substitute Finder · PLATE</title>
+<title>Font Substitutes · PLATE</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#111722;color:#e9eef5;font:16px/1.5 system-ui,sans-serif}a{color:#80caff}button,select,input{font:inherit}button,select,input{border:1px solid #526477;border-radius:9px;background:#202a38;color:inherit;padding:.65rem .9rem}button{cursor:pointer}button:hover,a:hover{filter:brightness(1.2)}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #70c7ff;outline-offset:3px}header,main,footer{max-width:1100px;margin:auto;padding:1.2rem 1.5rem}header{display:flex;justify-content:space-between;border-bottom:1px solid #344151}h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.1;margin:.4rem 0}h2,h3,p{margin:.35rem 0 .8rem}.muted,small{color:#acbacb}.eyebrow{color:#7bcaff;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700}.controls,.card{background:#192230;border:1px solid #344151;border-radius:14px;padding:1.2rem;margin:1.1rem 0}.controls label{display:block;font-weight:600}.controls select{width:min(100%,420px)}.row{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:1rem}.card{margin:0;min-width:0}.preview{aspect-ratio:8;background-color:white;background-repeat:no-repeat;background-size:100% 800%;border-radius:7px;border:1px solid #ccd3dc}.labels{display:flex;justify-content:space-between;font-size:.8rem;color:#acbacb}.scores{display:flex;gap:1rem;flex-wrap:wrap;font-size:.9rem;margin:.6rem 0}.primary{background:#8bd3ff;color:#102133;border-color:#8bd3ff;font-weight:700}.live{overflow-wrap:anywhere;background:white;color:#17202c;padding:.6rem;border-radius:7px;font-size:clamp(1rem,3vw,1.7rem)}[hidden]{display:none!important}footer{font-size:.9rem;color:#acbacb}button[aria-pressed=true]{border-color:#80caff;color:#80caff}
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111722; color: #e9eef5; font: 16px/1.5 system-ui, sans-serif; }
+  a { color: #80caff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select, input {
+    font: inherit;
+    border: 1px solid #526477;
+    border-radius: 9px;
+    background: #202a38;
+    color: inherit;
+    padding: .55rem .85rem;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled), a:hover { filter: brightness(1.15); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #70c7ff; outline-offset: 2px; }
+  header, main, footer { max-width: 1120px; margin: auto; padding: 1.1rem 1.4rem; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; border-bottom: 1px solid #344151; }
+  header nav { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .92rem; }
+  h1 { font-size: clamp(1.85rem, 4.2vw, 2.9rem); line-height: 1.12; margin: .35rem 0; }
+  h2, h3, p { margin: .35rem 0 .7rem; }
+  .muted, small { color: #acbacb; }
+  .eyebrow { color: #7bcaff; font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  .controls, .card, .selected-banner {
+    background: #192230;
+    border: 1px solid #344151;
+    border-radius: 14px;
+    padding: 1.1rem 1.2rem;
+    margin: 1rem 0;
+  }
+  .controls label.block { display: block; font-weight: 600; margin-bottom: .3rem; }
+  .controls select { width: min(100%, 440px); }
+  .search-wrap { position: relative; flex: 1; min-width: min(100%, 280px); }
+  .search-wrap input { width: 100%; background: #121925; }
+  .suggestions {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 300px;
+    overflow-y: auto;
+    background: #161f2e;
+    border: 1px solid #485e78;
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .48);
+    z-index: 30;
+  }
+  .suggestion-item {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .65rem;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid #263244;
+    border-radius: 0;
+    background: transparent;
+    padding: .5rem .8rem;
+    font-size: .92rem;
+  }
+  .suggestion-item:last-child { border-bottom: 0; }
+  .suggestion-item:hover, .suggestion-item[data-active="true"] { background: #233349; }
+  .row { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+  .quick-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .7rem; align-items: center; font-size: .84rem; color: #9eb0c6; }
+  .chip { font-size: .82rem; padding: .24rem .6rem; border-radius: 999px; background: #222e3f; border: 1px solid #3c4d63; }
+  .chip[aria-pressed="true"] { border-color: #8bd3ff; color: #cfe9ff; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: .75rem; font-size: .88rem; color: #c2d0e0; }
+  .toggles label { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; }
+  .selected-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; background: #142233; border-color: #345275; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1rem; }
+  .card { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: .45rem; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .preview { aspect-ratio: 8; background-color: white; background-repeat: no-repeat; background-size: 100% 800%; border-radius: 7px; border: 1px solid #ccd3dc; }
+  .labels { display: flex; justify-content: space-between; font-size: .8rem; color: #acbacb; }
+  .scores { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .88rem; margin: .2rem 0; color: #b8c6d8; }
+  .primary { background: #8bd3ff; color: #102133; border-color: #8bd3ff; font-weight: 700; }
+  .live { overflow-wrap: anywhere; background: white; color: #17202c; padding: .6rem .75rem; border-radius: 7px; font-size: clamp(1rem, 2.8vw, 1.65rem); line-height: 1.25; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: auto; align-items: center; }
+  .card-actions button, .card-actions a.btn-link { font-size: .82rem; padding: .35rem .68rem; border-radius: 7px; }
+  .btn-link { border: 1px solid #526477; background: #202a38; color: #cfe6ff; text-decoration: none; }
+  .pill { display: inline-block; font-size: .75rem; padding: .15rem .52rem; border-radius: 999px; background: #233246; border: 1px solid #3b5270; color: #cfe6ff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pill.free { background: #143529; border-color: #266c4e; color: #9ef0c3; }
+  .pill.commercial { background: #33271a; border-color: #6b4e2b; color: #f9d5a7; }
+  [hidden] { display: none !important; }
+  footer { font-size: .88rem; color: #acbacb; border-top: 1px solid #263242; margin-top: 1.5rem; }
+  button[aria-pressed=true] { border-color: #80caff; color: #80caff; }
 </style>
 </head>
 <body>
-<header><strong>PLATE</strong><nav style="display:flex;gap:1rem"><a href="./identify-font.html">Identify font</a><a href="./variable-finder.html">Variable finder</a><a href="./">Vectorize image</a></nav></header>
+<header>
+  <strong><a href="./" style="color:inherit;text-decoration:none">PLATE</a></strong>
+  <nav aria-label="Site tools">
+    <a href="./identify-font.html">Identify font</a>
+    <a href="./substitutions.html" aria-current="page"><strong>Font substitutes</strong></a>
+    <a href="./variable-finder.html">Variable finder</a>
+    <a href="./">Vectorize image</a>
+  </nav>
+</header>
 <main>
-<div class="eyebrow">Typography tools</div>
-<h1>Font Substitute Finder</h1>
-<p class="muted">Compare measured alternatives for a typeface and take a Google Font into the PLATE lettering editor.</p>
-<section class="controls">
-<label for="search">Filter fonts</label>
-<div class="row">
-<input id="search" type="search" placeholder="Filter by name or category…" style="width:min(100%,280px)">
-<input id="sample" type="text" value="Handgloves 012345" aria-label="Preview text" placeholder="Preview text" style="width:min(100%,280px)">
-</div>
-<label for="source" style="margin-top:.75rem">Original font</label>
-<div class="row"><select id="source" disabled><option>Loading benchmark…</option></select>
-<button id="prev" type="button" aria-label="Previous font">←</button><button id="next" type="button" aria-label="Next font">→</button></div>
-<p class="muted">Includes 170 measured benchmark pairs (with WebP overlays) plus 1,561 free static Google Fonts OFL families.</p>
-<div class="row" aria-label="Preview text">
-<button id="original" type="button" aria-pressed="true">Original sample</button>
-<button id="rewrite" type="button" aria-pressed="false">Changed text</button>
-</div>
-</section>
-<p id="status" role="status" aria-live="polite"></p>
-<section id="cards" class="cards" aria-label="Measured substitutes"></section>
+  <div class="eyebrow">Typography tools · Zero Pyodide · Zero ONNX</div>
+  <h1>Font Substitute Finder</h1>
+  <p class="muted">Search <strong>41,326 indexed styles across 6,274 families</strong> (commercial &amp; open source) to find the closest free Google Fonts (OFL) replacements, plus <strong>170 measured benchmark pairs</strong> with side-by-side WebP comparisons.</p>
+
+  <section class="controls">
+    <div class="row" style="align-items:flex-end">
+      <div class="search-wrap">
+        <label class="block" for="search">Search any font to replace</label>
+        <input id="search" type="search" autocomplete="off" placeholder="Try Sol Pro, Futura, Proxima Nova, Helvetica, Garamond…">
+        <div id="suggestions" class="suggestions" role="listbox" hidden></div>
+      </div>
+      <div style="flex:1;min-width:min(100%,220px)">
+        <label class="block" for="sample">Preview text</label>
+        <input id="sample" type="text" value="Handgloves 012345" aria-label="Preview text" placeholder="Preview text" style="width:100%">
+      </div>
+    </div>
+
+    <div class="quick-chips" aria-label="Example fonts">
+      <span>Try:</span>
+      <button type="button" class="chip" data-quick-font="Sol Pro Regular">Sol Pro Regular</button>
+      <button type="button" class="chip" data-quick-font="Sol Pro Bold">Sol Pro Bold</button>
+      <button type="button" class="chip" data-quick-font="Futura">Futura</button>
+      <button type="button" class="chip" data-quick-font="Proxima Nova">Proxima Nova</button>
+      <button type="button" class="chip" data-quick-font="Helvetica">Helvetica</button>
+      <button type="button" class="chip" data-quick-font="Garamond">Garamond</button>
+    </div>
+
+    <div style="margin-top:.85rem">
+      <label class="block" for="source">Or browse measured benchmarks &amp; static OFL catalog</label>
+      <div class="row">
+        <select id="source" disabled><option>Loading catalog…</option></select>
+        <button id="prev" type="button" aria-label="Previous font">←</button>
+        <button id="next" type="button" aria-label="Next font">→</button>
+        <button id="original" type="button" aria-pressed="true" hidden>Original sample</button>
+        <button id="rewrite" type="button" aria-pressed="false" hidden>Changed text</button>
+      </div>
+    </div>
+
+    <div class="toggles">
+      <label><input id="free-only" type="checkbox" checked> Free Google Fonts (OFL) only</label>
+      <label><input id="dedup-family" type="checkbox" checked> One best match per family</label>
+    </div>
+  </section>
+
+  <p id="status" role="status" aria-live="polite" class="muted">Loading font index…</p>
+
+  <section id="selected-banner" class="selected-banner" hidden>
+    <div>
+      <strong id="selected-name"></strong>
+      <div id="selected-meta" class="muted" style="font-size:.84rem"></div>
+    </div>
+    <div id="family-styles" class="row" style="gap:.4rem"></div>
+  </section>
+
+  <section id="cards" class="cards" aria-label="Font substitute matches"></section>
 </main>
-<footer>Data from the <a href="https://doi.org/10.5281/zenodo.25516797">Digital Defiance Typography Substitution Benchmark</a>. Original annotations and generated materials CC BY 4.0 where applicable. Font designs retain their respective licenses. Scores are mean ink overlap (IoU) for retrieved cases, on a 0–1 scale.</footer>
+<footer>
+  Combines 41,326 precomputed FontID embeddings (1,683 matching free Google Fonts families / 8,165 styles, zero Pyodide/ONNX), 1,561 static OFL descriptor vectors, and the <a href="https://doi.org/10.5281/zenodo.25516797">Digital Defiance Typography Substitution Benchmark</a>. Font designs retain their respective licenses.
+</footer>
 <script type="module" src="./substitutions.js"></script>
 </body>
 </html>

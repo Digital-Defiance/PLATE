@@ -1,5 +1,13 @@
 # STATUS (update this at the end of every work session)
 
+## Unified `"Font substitutes"` page (`substitutions.html` — all 41,326 styles + Zenodo benchmarks, zero Pyodide/ONNX)
+
+- Merged the full **41,326-style / 6,274-family FontID embedding lookup** (`index.json` + `index.i8.bin`, already bundled — `0` extra dataset bytes) directly into [web/substitutions.html](web/substitutions.html) and [web/src/substitutions.ts](web/src/substitutions.ts) via pure module [web/src/font-lookup.ts](web/src/font-lookup.ts), keeping the header nav at 4 clean links (`Identify font`, `Font substitutes`, `Variable finder`, `Vectorize image`).
+- Users can now search **any** commercial or free font (e.g. `Sol Pro Regular` → `Firjar` `83.0%`, `Oxanium` `72.0%`, `Saira` `57.8%`, `Victor Mono` `56.4%`, `Jura` `55.8%`) against **1,683 free Google Fonts families / 8,165 styles** with zero Pyodide and zero ONNX model download, while automatically seeing **Zenodo WebP benchmark strip cards** whenever a selected font has measured pairs.
+- Includes autocomplete search (`style_name` / `family_name` / `foundry`), sibling weight/style switcher chips, `Free Google Fonts (OFL) only` + `One best match per family` toggles, editable preview text, `Copy CSS`, `Use in PLATE`, `Variable finder ↗`, and `?font=` / `?vec=` deep linking.
+- Also fixed `google-catalog.json` array parsing in `web/src/identify-font.ts` via shared `parseGoogleCatalog()`.
+- **Verification:** `tsc --noEmit` (browser + node) clean, **362/362** TypeScript unit tests passed (including `web/smoke/font-lookup.test.ts`), `web/dist/` rebuilt + privacy audit **PASS** (`0` hits), Chromium E2E `web/smoke/substitutions-lookup.mjs` **PASS** (benchmark cards + `Sol Pro Regular -> Firjar`, `24` free Google cards, `0` Pyodide/wheel/ONNX requests).
+
 ## `ORBIT` radial-gradient child absorption (`actual 38 → 36`, `extra 4 → 2`, `anchors 341 → 330`)
 
 - Added `_absorb_radial_gradient_children()` in `src/plate/stages/gradient.py` (called from `merge_occluded()` after `_grow_radial_bands()`):

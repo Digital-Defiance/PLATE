@@ -54,6 +54,7 @@ import { embedSvgFonts, svgToPng } from "./png-export.js";
 import { saveSvg } from "./download.js";
 import type { DocumentLike as DownloadDoc } from "./download.js";
 import { toCompactWebSvg } from "./svg-export-modes.js";
+import { parseGoogleCatalog } from "./font-lookup.js";
 
 interface DetectedLineItem {
   region: Region;
@@ -216,8 +217,8 @@ async function mountIdentifyFontPage(): Promise<void> {
   const getGoogleFamilies = (): Promise<Set<string>> => {
     if (!googleCatalogPromise) {
       googleCatalogPromise = fetch(new URL("./fonts/google-catalog.json", import.meta.url))
-        .then((r) => (r.ok ? (r.json() as Promise<{ families: string[] }>) : { families: [] }))
-        .then((d) => new Set(d.families))
+        .then((r) => (r.ok ? r.json() : []))
+        .then((raw) => parseGoogleCatalog(raw).families)
         .catch(() => new Set<string>());
     }
     return googleCatalogPromise;
