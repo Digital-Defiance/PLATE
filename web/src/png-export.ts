@@ -87,6 +87,13 @@ async function inlineFonts(doc: Document, fonts: FontSources) {
   defs.append(style);
 }
 
+/** Return a self-contained SVG copy with all referenced Google/uploaded live text fonts embedded. */
+export async function embedSvgFonts(svg: string, fonts: FontSources): Promise<string> {
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  await inlineFonts(doc, fonts);
+  return new XMLSerializer().serializeToString(doc);
+}
+
 /** Draws an SVG into a PNG at `scale` times its own size (capped at 8192 px a side). */
 export async function svgToPng(svg: string, scale: number, fonts: FontSources): Promise<Blob> {
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");

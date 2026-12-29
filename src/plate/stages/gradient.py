@@ -317,7 +317,110 @@ def merge_occluded(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:
             # order.build must derive them afresh from the new visible ownership.
             shapes = [joint if s.id == a.id else s for s in seg.shapes if s.id != b.id]
             return seg.rebuilt(shapes)
-    return _grow_radial_bands(seg, img, cfg)
+    grown = _grow_radial_bands(seg, img, cfg)
+    return _absorb_radial_gradient_children(grown, img, cfg)
+
+
+def _absorb_radial_gradient_children(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:
+    """Absorb small flat-quantized fragments that lie inside an already-verified radial
+    gradient shape and match its exact RGB ramp on an eroded interior.
+
+    Disconnected slivers created when an occluder cuts across a radial gradient (e.g.
+    an orbit ring or monogram crossing a shaded planet) are often too small or narrow
+    for ``_grow_radial_bands``' repetition-count gate, so quantization leaves them as
+    separate child shapes. Here we absorb a fragment only when:
+    - it is strictly small (<= 5% of parent area) and lies inside the parent's region,
+    - its deepest eroded interior (3px, else 2px) with >= 20 px matches the radial
+      field with ``resid <= min(2.0, 0.86 * var)``, ``var >= 0.35``, and ``max_abs <= 4.0``.
+    Flat craters (``var == 0``) and uncorrelated noisy craters (``resid / var ~ 1.0``)
+    are strictly rejected.
+    """
+    H, W = seg.rid.shape
+    parents = [
+        s for s in seg.shapes
+        if s.grad is not None and s.grad.kind == "radial" and s.grad.center is not None
+        and s.grad.radius and len(s.grad.stops) >= 2
+    ]
+    if not parents:
+        return seg
+
+    limit_resid = min(2.0, cfg.grad_max_residual * 255.0)
+    absorbed: dict[int, int] = {}  # child_id -> parent_id
+    parent_sil: dict[int, np.ndarray | None] = {}
+
+    for p in parents:
+        g = p.grad
+        cx, cy = g.center
+        rad = float(g.radius)
+        c0 = np.asarray(g.stops[0].rgb, dtype=float)
+        c1 = np.asarray(g.stops[-1].rgb, dtype=float)
+        max_child_area = round(0.05 * p.vis.area)
+        if max_child_area < 20:
+            continue
+
+        for c in seg.shapes:
+            if c.id == p.id or c.id in absorbed or c.grad is not None or c.is_background:
+                continue
+            if c.vis.empty() or c.vis.area > max_child_area:
+                continue
+            if c.parent is not None:
+                if c.parent != p.id:
+                    continue
+            elif p.verified_prim is not None:
+                sil = parent_sil.get(p.id)
+                if sil is None and p.id not in parent_sil:
+                    sil = raster_prim(p.verified_prim, (H, W))
+                    parent_sil[p.id] = sil
+                cy_all, cx_all = np.nonzero(c.vis.a)
+                if not np.all(sil[cy_all + c.vis.y0, cx_all + c.vis.x0]):
+                    continue
+            else:
+                continue
+
+            matched = False
+            padded = np.pad(c.vis.a, 1)
+            for iters in (3, 2):
+                er = ndi.binary_erosion(padded, iterations=iters)[1:-1, 1:-1]
+                ey, ex = np.nonzero(er)
+                if len(ey) < 20:
+                    continue
+                epy = ey + c.vis.y0
+                epx = ex + c.vis.x0
+                t = np.clip(np.hypot(epx - cx, epy - cy) / rad, 0.0, 1.0)
+                pred = c0[None, :] * (1.0 - t[:, None]) + c1[None, :] * t[:, None]
+                actual = img.rgb[epy, epx].astype(float)
+                resid = float(np.sqrt(np.mean((pred - actual) ** 2)))
+                var = float(np.sqrt(np.mean((actual - actual.mean(axis=0)) ** 2)))
+                max_abs = float(np.abs(pred - actual).max())
+                if var >= 0.35 and resid <= min(limit_resid, 0.86 * var) and max_abs <= 4.0:
+                    matched = True
+                break
+            if matched:
+                absorbed[c.id] = p.id
+
+    if not absorbed:
+        return seg
+
+    by_id = {s.id: s for s in seg.shapes}
+    merged_masks: dict[int, np.ndarray] = {}
+    for cid, pid in absorbed.items():
+        if pid not in merged_masks:
+            merged_masks[pid] = by_id[pid].vis.to_full((H, W)).copy()
+        merged_masks[pid] |= by_id[cid].vis.to_full((H, W))
+
+    shapes: list[Shape] = []
+    for s in seg.shapes:
+        if s.id in absorbed:
+            continue
+        if s.id in merged_masks:
+            vis = Mask.from_full(merged_masks[s.id])
+            shapes.append(Shape(
+                s.id, s.color, vis, vis,
+                grad=s.grad, verified_prim=s.verified_prim,
+            ))
+        else:
+            shapes.append(s)
+    return seg.rebuilt(shapes)
 
 
 def _grow_radial_bands(seg: Segmentation, img: Loaded, cfg: Config) -> Segmentation:

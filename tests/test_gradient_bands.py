@@ -242,3 +242,14 @@ def test_single_shape_gradient_recovery_skips_flat_noisy_shapes():
     s = Shape(id=0, color=(40, 110, 200), vis=Mask.from_full(m), full=Mask.from_full(m))
     _fit_single_shape_gradients([s], img, Config())
     assert s.grad is None
+
+
+def test_orbit_absorbs_quantized_radial_gradient_child_fragments():
+    """ORBIT's planet core must absorb its quantized radial-gradient child fragments
+    (Pink_shape 489 px, Tan_ellipse 244 px) rather than leaving them as extra paths."""
+    directory = Path(__file__).resolve().parents[1] / 'samples/challenges'
+    result = pipeline.run(directory / 'logo_orbit_wordmark.png', Config())
+    assert result.stats['gradients'] == 1
+    assert result.stats['shapes'] <= 36
+    assert 'id="Tan_ellipse"' not in result.svg
+    assert 'id="Pink_shape_2"' not in result.svg

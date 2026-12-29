@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identify Font · PLATE</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #111722;
+    color: #e9eef5;
+    font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  a { color: #80caff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select, input {
+    font: inherit;
+    border: 1px solid #48596c;
+    border-radius: 8px;
+    background: #202a38;
+    color: inherit;
+    padding: 0.5rem 0.8rem;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
+    outline: 3px solid #70c7ff;
+    outline-offset: 2px;
+  }
+  .primary {
+    background: #8bd3ff;
+    color: #102133;
+    border-color: #8bd3ff;
+    font-weight: 700;
+  }
+  header, main, footer {
+    max-width: 1120px;
+    margin: auto;
+    padding: 1rem 1.4rem;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    border-bottom: 1px solid #2b3646;
+  }
+  header nav { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.92rem; }
+  .eyebrow {
+    color: #7bcaff;
+    font-size: 0.76rem;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-top: 0.4rem;
+  }
+  h1 { font-size: clamp(1.7rem, 3.6vw, 2.5rem); line-height: 1.15; margin: 0.25rem 0 0.4rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+  p { margin: 0.25rem 0 0.65rem; }
+  .muted { color: #a7b6c8; font-size: 0.92rem; }
+  .panel {
+    background: #18212f;
+    border: 1px solid #2e3b4e;
+    border-radius: 13px;
+    padding: 1rem 1.15rem;
+    margin: 0.9rem 0;
+  }
+  .intake-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    border: 1.5px dashed #465a73;
+    background: #151e2b;
+  }
+  .intake-bar[data-dragover="true"] {
+    border-color: #8bd3ff;
+    background: #1a2738;
+  }
+  .row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+  .stage-wrap {
+    position: relative;
+    background: #0d121a;
+    border: 1px solid #2c394b;
+    border-radius: 10px;
+    overflow: hidden;
+    min-height: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    touch-action: none;
+  }
+  .stage-inner {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    cursor: crosshair;
+  }
+  .stage-inner img {
+    display: block;
+    max-width: 100%;
+    max-height: 400px;
+    width: auto;
+    height: auto;
+  }
+  .line-box {
+    position: absolute;
+    border: 2px solid rgba(128, 202, 255, 0.85);
+    background: rgba(128, 202, 255, 0.12);
+    border-radius: 4px;
+    padding: 0;
+    cursor: pointer;
+  }
+  .line-box[data-active="true"] {
+    border-color: #facc15;
+    background: rgba(250, 204, 21, 0.16);
+    box-shadow: 0 0 0 2px rgba(17, 23, 34, 0.75);
+  }
+  .drag-box {
+    position: absolute;
+    border: 2px dashed #facc15;
+    background: rgba(250, 204, 21, 0.14);
+    pointer-events: none;
+  }
+  .line-chips {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-top: 0.65rem;
+  }
+  .chip {
+    font-size: 0.82rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: 999px;
+    background: #222e3f;
+    border: 1px solid #3c4d63;
+  }
+  .chip[aria-pressed="true"] {
+    border-color: #facc15;
+    color: #fef08a;
+    background: #2d2a1e;
+  }
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 0.6rem;
+    margin: 0.65rem 0;
+  }
+  @media (max-width: 560px) {
+    .field-grid { grid-template-columns: 1fr; }
+  }
+  .field-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.82rem;
+    color: #b4c2d3;
+  }
+  .compare-box {
+    position: relative;
+    background: #ffffff;
+    border-radius: 9px;
+    border: 1px solid #334255;
+    overflow: hidden;
+    min-height: 110px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .compare-stack {
+    position: relative;
+    width: 100%;
+    line-height: 0;
+  }
+  .compare-stack img,
+  .compare-stack svg,
+  .compare-stack canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .compare-overlay-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .pill {
+    display: inline-block;
+    font-size: 0.78rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    background: #233246;
+    border: 1px solid #3b5270;
+    color: #cfe6ff;
+    font-variant-numeric: tabular-nums;
+  }
+  .pill.good {
+    background: #143529;
+    border-color: #266c4e;
+    color: #9ef0c3;
+  }
+  .axis-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.55rem 0.85rem;
+    margin: 0.65rem 0;
+    padding: 0.65rem;
+    background: #131b27;
+    border: 1px solid #293648;
+    border-radius: 8px;
+  }
+  .axis-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.8rem;
+    color: #b7c5d6;
+  }
+  .axis-grid input[type="range"] { padding: 0; width: 100%; }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+    gap: 0.85rem;
+    margin-top: 0.75rem;
+  }
+  .match-card {
+    background: #18212f;
+    border: 1px solid #303f53;
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    cursor: pointer;
+    text-align: left;
+  }
+  .match-card[data-selected="true"] {
+    border-color: #8bd3ff;
+    box-shadow: 0 0 0 1px #8bd3ff;
+    background: #1c283a;
+  }
+  .match-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .match-specimen {
+    background: #ffffff;
+    color: #151d28;
+    border-radius: 7px;
+    padding: 0.5rem 0.7rem;
+    font-size: 1.35rem;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .callout {
+    background: #151e2b;
+    border: 1px solid #334459;
+    border-radius: 10px;
+    padding: 0.75rem 0.95rem;
+    font-size: 0.88rem;
+    color: #c6d3e3;
+    margin-top: 0.9rem;
+  }
+  pre.code-snippet {
+    margin: 0.55rem 0 0;
+    padding: 0.55rem 0.7rem;
+    background: #0e141d;
+    border: 1px solid #283547;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    overflow-x: auto;
+    color: #cfe0f5;
+  }
+  [hidden] { display: none !important; }
+  footer { font-size: 0.85rem; color: #95a5b8; border-top: 1px solid #242f3e; margin-top: 1.5rem; }
+</style>
+</head>
+<body>
+<header>
+  <strong><a href="./" style="color:inherit;text-decoration:none">PLATE</a></strong>
+  <nav aria-label="Site tools">
+    <a href="./identify-font.html" aria-current="page"><strong>Identify font</strong></a>
+    <a href="./substitutions.html">Font substitutes</a>
+    <a href="./variable-finder.html">Variable finder</a>
+    <a href="./">Vectorize image</a>
+  </nav>
+</header>
+
+<main>
+  <div class="eyebrow">Instant local typography matcher</div>
+  <h1>Identify Font &amp; Free Open-Source Match</h1>
+  <p class="muted">Drop or paste a screenshot or logo to identify its lettering and measure the closest 100%-free Google Fonts (OFL) replacements by pixel overlap — right in your browser, with zero uploads.</p>
+
+  <section id="drop-zone" class="panel intake-bar" aria-label="Choose or drop an image">
+    <div>
+      <strong>Drop a PNG/JPG, paste a screenshot (<kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd>), or pick a file</strong>
+      <div class="muted">Images stay on your device. Drag across any word on the canvas to crop a custom line.</div>
+    </div>
+    <div class="row">
+      <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <button id="choose-btn" type="button" class="primary">Choose image…</button>
+      <button id="try-sample" type="button">Try sample wordmark</button>
+    </div>
+  </section>
+
+  <p id="status" role="status" aria-live="polite" class="muted">Choose or paste an image, or click “Try sample wordmark” to test instant free font matching.</p>
+
+  <div id="workspace" class="workspace" hidden>
+    <section class="panel" aria-label="Source image and line selection">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.45rem">
+        <h2 style="margin:0">1. Select lettering line</h2>
+        <span class="muted" style="font-size:0.8rem">Click a detected box or drag a new box</span>
+      </div>
+      <div id="stage-wrap" class="stage-wrap">
+        <div id="stage-inner" class="stage-inner">
+          <img id="source-image" alt="Uploaded source lettering">
+          <div id="boxes-layer"></div>
+          <div id="drag-box" class="drag-box" hidden></div>
+        </div>
+      </div>
+      <div id="line-chips" class="line-chips" aria-label="Detected text lines"></div>
+
+      <div class="field-grid">
+        <label>Detected text (editable)
+          <input id="words-input" type="text" placeholder="Type or edit the letters in the box…">
+        </label>
+        <label>OCR language
+          <select id="ocr-lang"></select>
+        </label>
+        <label>Style
+          <select id="style-select">
+            <option value="normal">Normal</option>
+            <option value="italic">Italic</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="rematch-btn" type="button" class="primary">Match free fonts</button>
+        <button id="reread-btn" type="button">Re-read OCR</button>
+      </div>
+    </section>
+
+    <section class="panel" id="comparison-card" aria-label="Overlay comparison and export">
+      <div class="row" style="justify-content:space-between;margin-bottom:0.45rem">
+        <h2 id="active-font-heading" style="margin:0">2. Pixel-overlap comparison</h2>
+        <span id="active-overlap" class="pill" hidden></span>
+      </div>
+
+      <div id="compare-box" class="compare-box">
+        <div id="compare-stack" class="compare-stack">
+          <img id="crop-preview" alt="Selected lettering crop">
+          <div id="overlay-svg-host" class="compare-overlay-svg"></div>
+          <canvas id="diff-canvas" hidden></canvas>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:space-between;margin-top:0.6rem">
+        <label class="row" style="font-size:0.84rem;color:#b8c6d8;flex:1;min-width:180px">
+          <span>Overlay</span>
+          <input id="overlay-slider" type="range" min="0" max="100" value="75" style="flex:1;padding:0">
+          <span id="overlay-pct" style="min-width:2.6rem;text-align:right">75%</span>
+        </label>
+        <button id="diff-toggle" type="button" aria-pressed="false" style="font-size:0.82rem;padding:0.35rem 0.65rem">Ink diff</button>
+      </div>
+
+      <div id="axis-section" hidden>
+        <div class="row" style="justify-content:space-between;margin-top:0.65rem">
+          <strong style="font-size:0.84rem;color:#cfe2f7">Variable font axes</strong>
+          <button id="autofit-btn" type="button" style="font-size:0.8rem;padding:0.28rem 0.6rem">Auto-fit axes</button>
+        </div>
+        <div id="axis-controls" class="axis-grid"></div>
+      </div>
+
+      <div class="row" style="margin-top:0.75rem">
+        <button id="copy-css-btn" type="button" disabled>Copy Google Fonts CSS</button>
+        <button id="download-svg-btn" type="button" disabled>Download SVG wordmark</button>
+        <button id="download-png-btn" type="button" disabled>Download PNG</button>
+      </div>
+      <div class="row" style="margin-top:0.45rem;font-size:0.83rem;color:#aab9cb;justify-content:space-between">
+        <label class="row" style="gap:0.4rem;cursor:pointer">
+          <input id="embed-font-check" type="checkbox" checked>
+          <span>Embed subsetted font inside downloaded SVG (works offline)</span>
+        </label>
+        <a id="open-variable-finder" href="./variable-finder.html" target="_blank" rel="noopener">Variable Finder ↗</a>
+      </div>
+      <pre id="css-snippet" class="code-snippet" hidden></pre>
+    </section>
+  </div>
+
+  <section id="results-section" hidden>
+    <div class="row" style="justify-content:space-between;margin-top:0.4rem">
+      <h2 style="margin:0">Closest Free Open-Source Matches (Google Fonts / OFL)</h2>
+      <span id="results-summary" class="muted" style="font-size:0.85rem"></span>
+    </div>
+    <div id="match-cards" class="cards" aria-label="Ranked free Google Font matches"></div>
+    <div id="commercial-callout" class="callout" hidden></div>
+  </section>
+</main>
+
+<footer>
+  100% browser-local OCR, glyph-geometry indexing (584 variable + 1,561 static OFL Google Font families), and pixel-overlap fitting. Your images never leave your device.
+</footer>
+<script type="module" src="./identify-font.js"></script>
+</body>
+</html>

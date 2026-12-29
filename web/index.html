@@ -456,8 +456,35 @@
       .layer-item[data-layer-selected="true"] { outline: 1px solid #f59e0b; border-radius: 6px; background: rgba(245, 158, 11, 0.08); }
       .layer-color { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; background: none; cursor: pointer; }
       .preview-zoom { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; }
-      .preview-zoom button { border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); color: inherit; cursor: pointer; font-size: .78rem; padding: .2rem .5rem; }
-      .preview-zoom button[aria-pressed="true"] { border-color: var(--accent-strong); color: var(--accent-strong); font-weight: 600; }
+      .preview-zoom button, .outline-toggle { border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); color: inherit; cursor: pointer; font-size: .78rem; padding: .2rem .5rem; }
+      .preview-zoom button[aria-pressed="true"], .outline-toggle[aria-pressed="true"] { border-color: var(--accent-strong); color: var(--accent-strong); font-weight: 600; }
+      #svg-preview[data-outline-view="true"] svg :where(path, rect, circle, ellipse, polygon, polyline, line) {
+        fill: none !important;
+        stroke: #38bdf8 !important;
+        stroke-width: 1.3px !important;
+        vector-effect: non-scaling-stroke !important;
+        opacity: .95 !important;
+      }
+      #svg-preview[data-outline-view="true"] svg text {
+        fill: none !important;
+        stroke: #fbbf24 !important;
+        stroke-width: 1px !important;
+      }
+      .pane-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+      .vector-summary { font-size: .78rem; font-weight: 500; color: var(--muted); cursor: help; border-bottom: 1px dotted #4b5d73; }
+      .vector-summary:empty { display: none; }
+      .palette-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; padding: .5rem .75rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); font-size: .8rem; }
+      .palette-bar[hidden] { display: none; }
+      .palette-bar__label { color: var(--muted); font-weight: 600; margin-right: .15rem; }
+      .palette-chip { display: inline-flex; align-items: center; gap: .28rem; padding: .15rem .38rem .15rem .2rem; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+      .palette-chip input[type="color"] { width: 18px; height: 18px; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 4px; background: none; cursor: pointer; }
+      .palette-count { font-size: .73rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+      .palette-actions { display: inline-flex; flex-wrap: wrap; gap: .35rem; margin-left: auto; }
+      .palette-actions button { border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); color: var(--text); font-size: .76rem; padding: .22rem .55rem; cursor: pointer; }
+      .palette-actions button:hover { border-color: var(--accent); }
+      .download-row .svg-mode { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .88rem; }
+      .download-row .svg-mode select { font: inherit; min-height: 2.3rem; }
+      .download-button.compact { padding: .48rem .78rem; font-size: .86rem; }
       .preview-body[data-zoomed="true"] { overflow: auto; }
       .preview-body[data-zoomed="true"] > img,
       .preview-body[data-zoomed="true"] > svg { max-width: none; max-height: none; transform-origin: top left; }
@@ -695,7 +722,8 @@
       <span class="brand">PLATE</span>
       <span class="beta-badge" id="beta-badge">beta</span>
       <span class="tagline">raster &rarr; layered SVG, converted on your device</span>
-      <a href="./substitutions.html">Font finder</a>
+      <a href="./identify-font.html">Identify font</a>
+      <a href="./substitutions.html">Font substitutes</a>
       <!--
         Power-user links container (Req 13.4/13.5). Owner-gated: web/src/links.ts
         renders a CLI batch-work link and an LM Studio naming link here only when
@@ -788,6 +816,13 @@
       <!-- Result: source | SVG preview + layer list, shown once a result arrives. -->
       <section class="result" id="result" data-ready="false">
         <div class="download-row" id="download-row" data-ready="false">
+          <label class="svg-mode">SVG format
+            <select id="svg-export-mode">
+              <option value="layered" selected>Editable layers (Illustrator / Inkscape)</option>
+              <option value="self-contained">Self-contained (embed matched fonts)</option>
+              <option value="compact">Compact web SVG</option>
+            </select>
+          </label>
           <label class="png-size">PNG size
             <select id="png-scale">
               <option value="1">1×</option>
@@ -795,6 +830,15 @@
               <option value="4">4×</option>
             </select>
           </label>
+          <button class="download-button secondary compact" id="copy-svg-button" type="button" disabled title="Copy clean web SVG markup to clipboard">
+            Copy SVG
+          </button>
+          <button class="download-button secondary compact" id="copy-jsx-button" type="button" disabled title="Copy as a React/TypeScript SVG component">
+            Copy JSX
+          </button>
+          <button class="download-button secondary compact" id="download-icon-pack" type="button" disabled title="Download favicon.svg, 32/180/192/512 PNG icons, site.webmanifest, and HTML head tags (.zip)">
+            Icon pack (.zip)
+          </button>
           <button class="download-button secondary" id="download-png" type="button" disabled>
             Download PNG
             <span class="sr-only">(saves as &lt;name&gt;.png)</span>
@@ -812,12 +856,14 @@
           <button type="button" class="swatch" data-backdrop="#000000" aria-pressed="false" title="Black" style="background:#000000"><span class="sr-only">Black</span></button>
           <label class="swatch-custom" title="Any colour">Colour <input type="color" id="backdrop-colour" value="#1d3557" /></label>
           <span class="preview-zoom" id="preview-zoom" role="group" aria-label="Synchronized zoom">
+            <button type="button" class="outline-toggle" id="outline-view-toggle" aria-pressed="false" title="Show unfilled vector outlines and cut lines">Outline view</button>
             <span>Zoom</span>
             <button type="button" data-zoom="1" aria-pressed="true">1×</button>
             <button type="button" data-zoom="2" aria-pressed="false">2×</button>
             <button type="button" data-zoom="4" aria-pressed="false">4×</button>
           </span>
         </div>
+        <div class="palette-bar" id="palette-bar" hidden aria-label="Document colors"></div>
         <div class="result-previews">
         <div class="pane">
           <h2>Source</h2>
@@ -825,7 +871,7 @@
         </div>
 
         <div class="pane">
-          <h2>SVG</h2>
+          <h2 class="pane-head"><span>SVG</span><span class="vector-summary" id="vector-summary"></span></h2>
           <div class="preview-body" id="svg-preview"></div>
         </div>
 

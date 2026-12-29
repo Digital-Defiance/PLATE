@@ -71,6 +71,10 @@ async function main(): Promise<void> {
   await fs.copyFile(path.join(WEB_DIR, "variable-finder.html"), path.join(OUT_DIR, "variable-finder.html"));
   await build({ entryPoints: [path.join(SRC_DIR, "variable-finder.ts")], outfile: path.join(OUT_DIR, "variable-finder.js"),
     bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true });
+  await fs.copyFile(path.join(WEB_DIR, "identify-font.html"), path.join(OUT_DIR, "identify-font.html"));
+  await build({ entryPoints: [path.join(SRC_DIR, "identify-font.ts")], outfile: path.join(OUT_DIR, "identify-font.js"),
+    bundle: true, format: "esm", platform: "browser", target: "es2022", minify: true,
+    external: ["./fontid.js", "./google-fonts.js"] });
   const fontIdSource = process.env.PLATE_FONTID_MODEL || path.join(WEB_DIR, "fonts", "fontid");
   const fontIdOut = path.join(fontsOut, "fontid");
   await fs.mkdir(fontIdOut, { recursive: true });

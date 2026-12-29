@@ -6,7 +6,7 @@ import type { OcrLanguage } from "./ocr-language.js";
 import { assessTextFit, shiftCharacter } from "./letter-quality.js";
 import { coverageForText } from "./google-coverage.js";
 import type { GoogleCoverageIndex } from "./google-coverage.js";
-import { localFontFallbacks, referenceWeights, withCurrentFace } from "./font-fallback.js";
+import { catalogFace, localFontFallbacks, referenceWeights, withCurrentFace } from "./font-fallback.js";
 import { arcFromFields, arcPath, arcStartOffset, arcToFields, cropLine, detectArc, detectStraight, findLineCandidates, fitFonts, fitOnArc, fitRotatedLine, fontFamily, lineLetterImage, lineOcrCanvas, onArcBand, onLineBand, regionTarget, renderArcDiffCanvas, renderDiffCanvas, rotatedLineOcrCanvas, rotatedTransform, unrollArc, unrollArcImage } from "./text-fit.js";
 import type { Arc, ArcDetection, FontChoice, Region, TextFit, LineDetection, LineCandidate } from "./text-fit.js";
 import { canvasToLuma, describeLineCrop, loadBundledVariableIndex } from "./crop-descriptors.js";
@@ -759,7 +759,8 @@ export class TextEditor {
       const weight = /black|heavy/.test(name) ? "900" : /extra.?bold/.test(name) ? "800" :
         /semi.?bold/.test(name) ? "600" : /bold/.test(name) ? "700" :
         /medium/.test(name) ? "500" : /light/.test(name) ? "300" : "400";
-      return [{ family: hit.family_name, weight, style: /italic|oblique/.test(name) ? "italic" as const : "normal" as const }];
+      const style = /italic|oblique/.test(name) ? "italic" : "normal";
+      return [{ family: hit.family_name, ...catalogFace(this.googleVariants.get(hit.family_name), weight, style) }];
     });
     const loaded = await Promise.all(choices.map(async (face: FontChoice) => {
       if (installed.has(face.family)) return face;
@@ -1914,7 +1915,7 @@ export class TextEditor {
   private fit(suggest: boolean, optimizeWeight = false, choices?: FontChoice[], preserveSelection = false) {
     const image = this.image(), region = this.region;
     if (!image || !region || !this.words) return;
-    const available = this.availableFonts();
+    const available = this.openFontsOnly ? [] : this.availableFonts();
     const weight = this.input("weight").value;
     const varWght = variationAxisValue(this.variationSettings, "wght");
     const varWdth = variationAxisValue(this.variationSettings, "wdth");
@@ -1948,7 +1949,7 @@ export class TextEditor {
       } else {
         ({ fits, colour } = fitFonts(image, region, this.words, faces, this.straight?.target, this.straight?.colour));
         if (this.straight) colour = this.straight.colour;
-        if (suggest && choices && (fits[0]?.score ?? 0) < .8) {
+        if (suggest && choices && !this.openFontsOnly && (fits[0]?.score ?? 0) < .8) {
           const fallback = localFontFallbacks(faces, available, fits[0]?.score ?? 0);
           if (fallback.length) {
             const extra = fitFonts(image, region, this.words, fallback, this.straight?.target, this.straight?.colour);

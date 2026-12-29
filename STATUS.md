@@ -1,5 +1,58 @@
 # STATUS (update this at the end of every work session)
 
+## `ORBIT` radial-gradient child absorption (`actual 38 → 36`, `extra 4 → 2`, `anchors 341 → 330`)
+
+- Added `_absorb_radial_gradient_children()` in `src/plate/stages/gradient.py` (called from `merge_occluded()` after `_grow_radial_bands()`):
+  - Absorbs small (`≤ 5%` of parent area) direct child / verified-primitive-contained fragments whose deepest eroded interior (`3 px`, else `2 px`, `≥ 20 px`) matches the parent's radial RGB field with `var >= 0.35`, `resid <= min(2.0, 0.86 * var)`, and `max_abs <= 4.0`.
+  - Strictly preserves flat craters (`var == 0`) and uncorrelated noisy craters (`resid / var ≈ 1.0`).
+- **Measured `ORBIT` (`logo_orbit_wordmark.png`) result (`challenge_diff.diff_target`):**
+  - `expected=34`, **`actual 38 → 36`**, `matched=34/34`, `missing=0`, **`extra 4 → 2`** (`['Navy_shape_3', 'Pink_shape']` 16 px sliver), `split=0`, `merged=0`, **`anchors 341 → 330`**.
+  - Eliminated both `Pink_shape` (`489 px`, `er3 resid=0.30 RGB`, `max_diff=0.7`) and `Tan_ellipse` (`244 px`, `er3 resid=0.34 RGB`, `max_diff=0.7`); `gradient-core` (`Tan_circle_2`) stays `IoU 0.9983`, `boundary_error 0.109`.
+- Added regression test `tests/test_gradient_bands.py::test_orbit_absorbs_quantized_radial_gradient_child_fragments`.
+
+## Portable Research Force substitution
+
+- Fixed the final fitting pass so portable mode cannot add local font
+  fallbacks. Predicted Google faces now resolve to available catalog weights
+  and styles before loading. Added a catalog-face unit test and a browser
+  assertion for portable selections.
+- The [combined portable export](out/research-force-portable-v1/research-force-tagline.svg)
+  retains both text runs. It uses Inter and Sawarabi Gothic Regular. The
+  [browser evidence](out/research-force-portable-v1/) includes source and
+  rendered crops. The tagline's rendered ink IoU was 0.651 versus 0.729 for
+  the earlier local Helvetica Neue fit using the same crop and threshold.
+  The portable SVG references Google Fonts by name and includes links in a
+  comment. Install the fonts for consistent rendering.
+- The initial Python run hit the sandbox's local socket restriction in
+  `test_vlm_names_and_groups`. The full suite was rerun with sockets enabled.
+  Final Python verification passed 1,101 tests, with 11 skipped and 7 expected
+  failures. TypeScript checks, all 358 web tests, the web build, and both
+  portable and local combined browser exports passed.
+
+## 5 new client-side web services (`identify-font.html`, palette bar & dark-mode variant, SVG export modes & JSX, icon pack `.zip`, plain-English vector summary & outline view)
+
+- **Service #1 — Standalone `"Identify font"` page (`web/identify-font.html`, `web/src/identify-font.ts`, `web/build.ts`, cross-page header `<nav>`):**
+  - Instant-load (`0` Pyodide worker/wheel requests), zero-upload image-to-free-font matcher supporting drop/choose PNG or JPG, clipboard screenshot paste (`Cmd/Ctrl+V`), and 1-click synthetic multi-line sample wordmark (`#try-sample`).
+  - Auto-detects line regions (`findLineCandidates`) + drag-to-crop custom boxes, runs 18-language local Tesseract WASM OCR (`text-ocr.ts`), queries local FontID + 126-dim glyph geometry across `2,728` OFL variable presets and `6,410` static Google Fonts cuts, and ranks free open-source options by measured source-ink pixel overlap (`fitFonts` / `fitRotatedLine` / `fitOnArc`).
+  - Includes live source-vs-font overlay opacity slider, red/blue `Ink diff` toggle (`renderDiffCanvas` / `renderArcDiffCanvas`), inline variable-axis sliders + `Auto-fit axes`, `Copy Google Fonts CSS`, and standalone live-`<text>` `Download SVG wordmark` (with optional subsetted `@font-face` embedding) + `Download PNG`.
+- **Service #2 — Document Palette Bar, Global Swatch Replace, 1-Click Dark-Mode Variant & CSS Brand Tokens (`web/src/palette-bar.ts`, `web/src/preview.ts`, `web/index.html`):**
+  - Extracts unique solid hex swatches + usage counts (`#palette-bar`) above `#svg-preview`; recoloring any swatch updates all shapes, strokes, `<text>`, and `<stop stop-color>` sharing that colour and persists into exports and `TextEditor`.
+  - Includes `Dark-mode variant` (`buildDarkModeColorMap()` remapping dark inks → crisp light tints and light grounds → deep slate while preserving brand hue/chroma), `Copy CSS colors` (`:root { --brand-1: ... }`), and `Reset colors`.
+- **Service #3 — SVG Export Modes & Developer Clipboard Actions (`web/src/svg-export-modes.ts`, `web/src/png-export.ts`, `web/src/main.ts`, `web/index.html`):**
+  - Added `#svg-export-mode` selector beside `Download SVG`: `Editable layers (Illustrator / Inkscape)` (default), `Self-contained (embed matched fonts)` (`embedSvgFonts()`), and `Compact web SVG` (`toCompactWebSvg()`).
+  - Added `Copy SVG` and `Copy JSX` (`toReactJsx()` emitting typed `React.SVGProps<SVGSVGElement>` components with camelCased attributes and JSX style objects).
+- **Service #5 — 1-Click Web Favicon & App Icon Pack Generator (`.zip`) (`web/src/zip.ts`, `web/src/icon-pack.ts`, `web/src/main.ts`, `web/index.html`):**
+  - Added zero-dep PKZIP writer (`buildZip()`, IEEE CRC-32) and `#download-icon-pack` (`Icon pack (.zip)`) bundling `favicon.svg`, aspect-centered `favicon-32x32.png`, `apple-touch-icon.png` (`180×180`), `icon-192.png`, `icon-512.png`, `site.webmanifest`, and `head-tags.html` 100% client-side.
+- **Service #6 — Plain-English Vector Summary + `"Outline view"` Toggle (`web/src/vector-summary.ts`, `web/src/preview.ts`, `web/index.html`):**
+  - Added plain-English `#vector-summary` pill in the SVG pane header (e.g. `"10 editable shapes · Simple shapes · 2.4 KB"`, plus live text line count when present), tucking curve-point and geometric-primitive counts into the hover `title` tooltip.
+  - Added `#outline-view-toggle` (`Outline view`) rendering non-destructive CSS wireframe hairlines (`#svg-preview[data-outline-view="true"]`) to inspect amodal completions and cut lines without mutating exported SVG attributes.
+- **Verification:**
+  - `tsc --noEmit` + `tsc --noEmit -p tsconfig.node.json` clean (`0` errors).
+  - **357/357** TypeScript unit tests passed (`smoke/*.test.ts` + `spike/*.test.ts`, including new `web/smoke/export-and-palette.test.ts`).
+  - `web/dist/` rebuilt + privacy audit **PASS** (`0` forbidden path/provenance bytes across all built files); Python workflow & packaging tests (`test_ci_workflow.py`, `test_deploy_workflow.py`, `test_packaging.py`) **PASS**.
+  - Chromium E2E `web/smoke/identify-font.mjs` **PASS** (`OCR="Open Font Matcher"`, `2` line boxes, `4` ranked candidates, `89%` ink overlap, `0` Pyodide worker/wheel requests, standalone SVG wordmark download verified).
+  - Chromium E2E `web/smoke/preview-controls.mjs` **PASS** (vector summary + tooltip, outline view toggle, palette bar + dark-mode variant + reset, compact web SVG export, and `badge-icons.zip` PKZIP verification).
+
 ## Pushed `91d1e9f` + portable Google OFL toggle & `ORBIT` fragment inspection
 
 - **Committed & pushed `91d1e9f` (`84c97da..91d1e9f` on `origin/main`):**

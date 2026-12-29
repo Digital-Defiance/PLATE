@@ -24,6 +24,18 @@ reopened with both objects as type layers. VectorCraft resolved Inter and
 Helvetica Neue locally before saving. The edited copy is a test artifact, and
 the original combined export retains the source wording.
 
+The [portable combined export](../out/research-force-portable-v1/research-force-tagline.svg)
+uses Inter and Sawarabi Gothic Regular. Install these fonts before opening
+the SVG in an editor that does not load Google Fonts. The browser's rendered
+tagline crop scored 0.651 ink IoU, compared with 0.729 for the local Helvetica
+Neue version, using luminance above 120 as the ink mask. These scores measure
+one crop and do not establish visual preference.
+
+Set `PLATE_OPEN_FONTS_ONLY=1` alongside the combined smoke command to exercise
+portable selection. The smoke checks that the chosen families are in the
+Google catalog. The catalog includes multiple open licenses, so check each
+font's license before redistributing font binaries.
+
 ## Replacement safety
 
 The editor inserts text at an existing paint position inside the artwork's

@@ -42,12 +42,15 @@ import { Preview } from "./preview.js";
 import { TextEditor } from "./text-editor.js";
 import type { ConvertResult, ProgressUpdate } from "./protocol.js";
 import { SettingsPanel } from "./settings.js";
-import { DownloadControl } from "./download.js";
-import { PngDownload } from "./png-export.js";
+import { DownloadControl, downloadFilename, saveSvg } from "./download.js";
+import { PngDownload, embedSvgFonts } from "./png-export.js";
 import { setupBackdrop } from "./backdrop.js";
 import type { FontSources } from "./png-export.js";
 import type { DocumentLike as DownloadControlDoc } from "./download.js";
 import { mountMessageArea } from "./warnings.js";
+import { createIconPackZip } from "./icon-pack.js";
+import { toCompactWebSvg, toComponentName, toReactJsx } from "./svg-export-modes.js";
+import type { SvgExportMode } from "./svg-export-modes.js";
 
 /** The shell DOM ids this entry point wires (see `web/index.html`). */
 export const SHELL_IDS = {
@@ -139,6 +142,16 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
   // Download PNG sits beside Download SVG; live text keeps the fonts chosen in the editor.
   let fontSources = (): FontSources => ({ uploaded: null, google: new Set() });
   const png = new PngDownload(doc, () => fontSources());
+  const exportModeSelect = doc.getElementById("svg-export-mode") as HTMLSelectElement | null;
+  const copySvgBtn = doc.getElementById("copy-svg-button") as HTMLButtonElement | null;
+  const copyJsxBtn = doc.getElementById("copy-jsx-button") as HTMLButtonElement | null;
+  const iconPackBtn = doc.getElementById("download-icon-pack") as HTMLButtonElement | null;
+  const downloadSvgBtn = doc.getElementById("download-button") as HTMLButtonElement | null;
+  const setExtraExportEnabled = (enabled: boolean): void => {
+    if (copySvgBtn) copySvgBtn.disabled = !enabled;
+    if (copyJsxBtn) copyJsxBtn.disabled = !enabled;
+    if (iconPackBtn) iconPackBtn.disabled = !enabled;
+  };
   const preview = new Preview({
     document: doc,
     onSvgChange: (svg) => {
@@ -146,6 +159,7 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       lastResult = { ...lastResult, svg };
       download.setResult(lastResult, resultFilename);
       png.setResult(lastResult, resultFilename);
+      setExtraExportEnabled(true);
       syncEditorSvg?.(svg);
     },
   });
@@ -185,6 +199,7 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
     preview.renderArtwork(result);
     download.setResult(result, resultFilename);
     png.setResult(result, resultFilename);
+    setExtraExportEnabled(true);
     if (settingsHost) settingsHost.inert = edited;
     if (previewStatus) previewStatus.textContent = edited
       ? "Text edits are ready to download. Undo the text edits to adjust conversion settings."
@@ -194,6 +209,82 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
     fontSources = () => editor.fontSources();
     syncEditorSvg = (svg) => editor.syncArtworkSvg(svg);
   }
+
+  /* -- extra export actions (SVG mode, Copy SVG/JSX, Icon pack .zip) -------- */
+  const flashButton = (btn: HTMLButtonElement, text: string, fallback: string): void => {
+    btn.textContent = text;
+    setTimeout(() => { if (!disposed) btn.textContent = fallback; }, 1400);
+  };
+  const onDownloadModeIntercept = (event: Event): void => {
+    const mode = (exportModeSelect?.value ?? "layered") as SvgExportMode;
+    if (!lastResult || mode === "layered") return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    const fname = downloadFilename(resultFilename);
+    if (mode === "compact") {
+      saveSvg(doc as unknown as DownloadControlDoc, toCompactWebSvg(lastResult.svg), fname);
+      return;
+    }
+    if (mode === "self-contained" && downloadSvgBtn) {
+      const origText = downloadSvgBtn.textContent ?? "Download SVG";
+      downloadSvgBtn.disabled = true;
+      downloadSvgBtn.textContent = "Embedding fonts…";
+      void embedSvgFonts(lastResult.svg, fontSources())
+        .then((embedded) => {
+          saveSvg(doc as unknown as DownloadControlDoc, embedded, fname);
+        })
+        .finally(() => {
+          if (!disposed && downloadSvgBtn) {
+            downloadSvgBtn.textContent = origText;
+            downloadSvgBtn.disabled = lastResult === null;
+          }
+        });
+    }
+  };
+  downloadSvgBtn?.addEventListener("click", onDownloadModeIntercept, { capture: true });
+
+  const onCopySvg = (): void => {
+    if (!lastResult || !copySvgBtn) return;
+    const mode = (exportModeSelect?.value ?? "layered") as SvgExportMode;
+    const text = mode === "layered" ? lastResult.svg : toCompactWebSvg(lastResult.svg);
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).then(() => flashButton(copySvgBtn, "Copied SVG!", "Copy SVG"));
+    }
+  };
+  const onCopyJsx = (): void => {
+    if (!lastResult || !copyJsxBtn) return;
+    const jsx = toReactJsx(lastResult.svg, toComponentName(resultFilename));
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(jsx).then(() => flashButton(copyJsxBtn, "Copied JSX!", "Copy JSX"));
+    }
+  };
+  const onDownloadIconPack = (): void => {
+    if (!lastResult || !iconPackBtn) return;
+    const orig = iconPackBtn.textContent ?? "Icon pack (.zip)";
+    iconPackBtn.disabled = true;
+    iconPackBtn.textContent = "Packing icons…";
+    void createIconPackZip(lastResult.svg, resultFilename, fontSources())
+      .then(({ zipBytes, filename }) => {
+        const blob = new Blob([zipBytes.slice()], { type: "application/zip" });
+        const url = URL.createObjectURL(blob);
+        const a = doc.createElement("a");
+        a.href = url;
+        a.download = filename;
+        doc.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      })
+      .finally(() => {
+        if (!disposed && iconPackBtn) {
+          iconPackBtn.textContent = orig;
+          iconPackBtn.disabled = lastResult === null;
+        }
+      });
+  };
+  copySvgBtn?.addEventListener("click", onCopySvg);
+  copyJsxBtn?.addEventListener("click", onCopyJsx);
+  iconPackBtn?.addEventListener("click", onDownloadIconPack);
 
   /* -- progress bar (driven by the worker's staged events) ----------------- */
   const setProgress = (stage: ProgressUpdate["stage"], pct: number): void => {
@@ -218,6 +309,7 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       if (settingsHost) settingsHost.inert = false;
       download.reset();
       png.reset();
+      setExtraExportEnabled(false);
       resultPanel?.setAttribute("aria-busy", "true");
       if (previewStatus) previewStatus.textContent = "Updating your SVG preview…";
     },
@@ -246,6 +338,7 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       editor?.reset(result);
       download.setResult(result, source.filename);
       png.setResult(result, source.filename);
+      setExtraExportEnabled(true);
       messages.showResultWarnings(result);
       resultPanel?.setAttribute("aria-busy", "false");
       if (previewStatus) previewStatus.textContent = "Preview ready. Download your layered SVG, or adjust the settings to update it.";
@@ -375,6 +468,10 @@ export function mountApp(options: MountAppOptions = {}): MountedApp {
       exampleButton?.removeEventListener("click", onExampleClick);
       for (const { btn, handler } of galleryHandlers) btn.removeEventListener("click", handler);
       chooseImageButton?.removeEventListener("click", onClick);
+      downloadSvgBtn?.removeEventListener("click", onDownloadModeIntercept, { capture: true });
+      copySvgBtn?.removeEventListener("click", onCopySvg);
+      copyJsxBtn?.removeEventListener("click", onCopyJsx);
+      iconPackBtn?.removeEventListener("click", onDownloadIconPack);
       preview.dispose();
       editor?.dispose();
       download.dispose();

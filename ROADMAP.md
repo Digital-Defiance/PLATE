@@ -6,8 +6,10 @@
   check that sequential downloads retain previous runs.
 - [x] Open the combined SVG in VectorCraft, edit both runs, save with SVG text
   enabled, and reopen. Both remain type layers with the expected local fonts.
-- [ ] Compare a portable open-font tagline fit against the local Helvetica Neue
-  result. Collect independent visual preferences on the blinded review.
+- [x] Compare a portable open-font tagline fit against the local Helvetica Neue
+  result. The portable fit scored 0.651 rendered ink IoU versus 0.729 locally.
+- [ ] Collect independent visual preferences on the blinded review. Check
+  portable fonts in VectorCraft with the matching fonts installed.
 
 ## Next 4 moves (2026-12-28 repo review at `84c97da`)
 
@@ -52,9 +54,8 @@ undefined-name `ruff` bugs.
   all 3 merges are same-colour touching components (`shield + name-ribbon` Navy, `cheeks + muzzle` Cream,
   `nose + mouth` Navy) — confirmed as the documented `R3` classical colour-only ceiling rather than a
   geometry bug.
-- [ ] **`ORBIT`** (`expected=34, actual=38, matched=34, missing=0, extra=4, split=0, merged=0`):
-  zero missing objects, zero splits, zero merges; only 4 extra fragments (`Pink_shape`, `Navy_shape_3`,
-  `Tan_ellipse`, `Pink_shape_2`) remain alongside 10 matched low-IoU shapes. Next focused engine task.
+- [~] **`ORBIT`** (`expected=34, actual=36, matched=34, missing=0, extra=2, split=0, merged=0`, down from `actual=38, extra=4`):
+  `_absorb_radial_gradient_children()` in `src/plate/stages/gradient.py` absorbed `Pink_shape` (`489 px`, `er3 resid=0.30`, `max_diff=0.7`) and `Tan_ellipse` (`244 px`, `er3 resid=0.34`, `max_diff=0.7`) into `Tan_circle_2` (`IoU 0.9983`); only `Navy_shape_3` and the 16 px `Pink_shape` sliver remain as extras.
 
 Updated: 2026-12-19. Latest owner direction: optional local recognition and **editable
 SVG text with font matching, curved baselines and fitted spacing**; see the renewed

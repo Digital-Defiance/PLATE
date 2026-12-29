@@ -41,7 +41,15 @@
  *     surfaces the RESULT's own `warnings` and leaves those seams alone.
  */
 
-import type { ConvertResult, LayerInfo } from "./protocol.js";
+import type { ConvertResult, ConvertStats, LayerInfo } from "./protocol.js";
+import {
+  applySvgColorMap,
+  buildDarkModeColorMap,
+  extractSvgPalette,
+  formatCssVariables,
+  replaceSvgColor,
+} from "./palette-bar.js";
+import { describeVectorSummary } from "./vector-summary.js";
 
 /** Default base name used for the source `<img>` alt text when none is known. */
 const DEFAULT_SOURCE_ALT = "Source image";
@@ -449,9 +457,14 @@ export class Preview {
   /** The live source object URL, tracked so it can be revoked (no blob leaks). */
   private sourceUrl: string | null = null;
   private zoomWired = false;
+  private outlineWired = false;
   private canvasClickWired = false;
   private syncScrollLock = false;
   private currentZoom = 1;
+  private lastStats: ConvertStats | null = null;
+  private lastLayers: readonly LayerInfo[] = [];
+  private baseArtworkSvg: string | null = null;
+  private paletteEdited = false;
   private origParentOrder = new WeakMap<Element, { parent: Element; order: number }>();
   private svgToLayerItem = new WeakMap<Element, HTMLLIElement>();
   private selectedLayerItem: HTMLLIElement | null = null;
@@ -463,7 +476,29 @@ export class Preview {
     this.objectUrl = resolveObjectUrl(options.objectUrl);
     this.onSvgChange = options.onSvgChange;
     this.wireZoomControls();
+    this.wireOutlineToggle();
     this.wireCanvasSelection();
+  }
+
+  private optionalElement(id: string): HTMLElement | null {
+    if (typeof this.doc.getElementById !== "function") return null;
+    try {
+      return this.doc.getElementById(id);
+    } catch {
+      return null;
+    }
+  }
+
+  private wireOutlineToggle(): void {
+    if (this.outlineWired) return;
+    const btn = this.optionalElement("outline-view-toggle") as HTMLButtonElement | null;
+    if (!btn || typeof btn.addEventListener !== "function") return;
+    this.outlineWired = true;
+    btn.addEventListener("click", () => {
+      const next = btn.getAttribute("aria-pressed") !== "true";
+      btn.setAttribute("aria-pressed", String(next));
+      this.els.svgPreview.setAttribute("data-outline-view", next ? "true" : "false");
+    });
   }
 
   private wireZoomControls(): void {
@@ -574,11 +609,131 @@ export class Preview {
     }
   }
 
-  private emitSvgChange(): void {
-    if (!this.onSvgChange || typeof this.els.svgPreview.querySelector !== "function") return;
+  private emitSvgChange(refreshPalette = true): void {
+    if (typeof this.els.svgPreview.querySelector !== "function") return;
     const svgRoot = this.els.svgPreview.querySelector("svg");
     if (!svgRoot) return;
-    this.onSvgChange(serializeCleanSvg(svgRoot));
+    const clean = serializeCleanSvg(svgRoot);
+    this.updateVectorSummary(clean);
+    if (refreshPalette) this.renderPaletteBar();
+    this.onSvgChange?.(clean);
+  }
+
+  private updateVectorSummary(svg: string): void {
+    const summaryEl = this.optionalElement("vector-summary");
+    if (!summaryEl) return;
+    const summary = describeVectorSummary(svg, this.lastStats);
+    summaryEl.textContent = summary.label;
+    summaryEl.title = summary.tooltip;
+  }
+
+  private renderPaletteBar(): void {
+    const bar = this.optionalElement("palette-bar");
+    if (!bar || typeof bar.replaceChildren !== "function" || typeof this.els.svgPreview.querySelector !== "function") {
+      return;
+    }
+    const svgRoot = this.els.svgPreview.querySelector("svg");
+    if (!svgRoot) {
+      bar.hidden = true;
+      bar.replaceChildren();
+      return;
+    }
+    const palette = extractSvgPalette(svgRoot);
+    if (palette.length === 0) {
+      bar.hidden = true;
+      bar.replaceChildren();
+      return;
+    }
+    bar.hidden = false;
+
+    const label = this.doc.createElement("span");
+    label.className = "palette-bar__label";
+    label.textContent = "Colors";
+
+    const chips = palette.slice(0, 12).map((entry) => {
+      const chip = this.doc.createElement("label");
+      chip.className = "palette-chip";
+      chip.title = `${entry.hex} (${entry.count} ${entry.count === 1 ? "object" : "objects"}) — click to recolor all`;
+      const input = this.doc.createElement("input");
+      input.type = "color";
+      input.setAttribute("data-palette-color", entry.hex);
+      input.setAttribute("aria-label", `Replace color ${entry.hex}`);
+      input.value = entry.hex;
+      let currentHex = entry.hex;
+      input.addEventListener("input", () => {
+        const nextHex = input.value.toLowerCase();
+        if (replaceSvgColor(svgRoot, currentHex, nextHex) > 0) {
+          currentHex = nextHex;
+          input.setAttribute("data-palette-color", currentHex);
+          this.paletteEdited = true;
+          resetBtn.hidden = false;
+          this.renderLayers(this.lastLayers);
+          this.emitSvgChange(false);
+        }
+      });
+      const count = this.doc.createElement("span");
+      count.className = "palette-count";
+      count.textContent = String(entry.count);
+      chip.appendChild(input);
+      chip.appendChild(count);
+      return chip;
+    });
+
+    const actions = this.doc.createElement("span");
+    actions.className = "palette-actions";
+
+    const darkBtn = this.doc.createElement("button");
+    darkBtn.type = "button";
+    darkBtn.setAttribute("data-palette-dark", "");
+    darkBtn.textContent = "Dark-mode variant";
+    darkBtn.title = "Remap dark inks to crisp light tones and light grounds to deep slate";
+    darkBtn.addEventListener("click", () => {
+      const curPalette = extractSvgPalette(svgRoot);
+      const map = buildDarkModeColorMap(curPalette);
+      if (applySvgColorMap(svgRoot, map) > 0) {
+        this.paletteEdited = true;
+        if (typeof this.doc.querySelector === "function") {
+          this.doc.querySelector<HTMLButtonElement>('#preview-backdrop [data-backdrop="#000000"]')?.click();
+        }
+        this.renderLayers(this.lastLayers);
+        this.emitSvgChange(true);
+      }
+    });
+
+    const copyCssBtn = this.doc.createElement("button");
+    copyCssBtn.type = "button";
+    copyCssBtn.setAttribute("data-palette-copy-css", "");
+    copyCssBtn.textContent = "Copy CSS colors";
+    copyCssBtn.addEventListener("click", () => {
+      const css = formatCssVariables(extractSvgPalette(svgRoot));
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(css).then(() => {
+          copyCssBtn.textContent = "Copied CSS!";
+          setTimeout(() => { copyCssBtn.textContent = "Copy CSS colors"; }, 1400);
+        });
+      }
+    });
+
+    const resetBtn = this.doc.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.setAttribute("data-palette-reset", "");
+    resetBtn.textContent = "Reset colors";
+    resetBtn.hidden = !this.paletteEdited;
+    resetBtn.addEventListener("click", () => {
+      if (!this.baseArtworkSvg) return;
+      this.paletteEdited = false;
+      this.renderSvg(this.baseArtworkSvg);
+      this.renderLayers(this.lastLayers);
+      if (typeof this.doc.querySelector === "function") {
+        this.doc.querySelector<HTMLButtonElement>('#preview-backdrop [data-backdrop="checker"]')?.click();
+      }
+      this.emitSvgChange(true);
+    });
+
+    actions.appendChild(darkBtn);
+    actions.appendChild(copyCssBtn);
+    actions.appendChild(resetBtn);
+    bar.replaceChildren(label, ...chips, actions);
   }
 
   /**
@@ -597,8 +752,14 @@ export class Preview {
 
   /** Update the artwork while retaining the loaded source and its selection surface. */
   renderArtwork(result: ConvertResult): void {
+    this.lastStats = result.stats;
+    this.lastLayers = result.layers;
+    this.baseArtworkSvg = result.svg;
+    this.paletteEdited = false;
     this.renderSvg(result.svg);
     this.renderLayers(result.layers);
+    this.updateVectorSummary(result.svg);
+    this.renderPaletteBar();
   }
 
   /**
@@ -610,6 +771,20 @@ export class Preview {
   clear(): void {
     this.clearLayerSelection();
     this.revokeSourceUrl();
+    this.lastStats = null;
+    this.lastLayers = [];
+    this.baseArtworkSvg = null;
+    this.paletteEdited = false;
+    const summaryEl = this.optionalElement("vector-summary");
+    if (summaryEl) {
+      summaryEl.textContent = "";
+      summaryEl.title = "";
+    }
+    const bar = this.optionalElement("palette-bar");
+    if (bar) {
+      bar.hidden = true;
+      bar.replaceChildren?.();
+    }
     this.els.sourcePreview.replaceChildren();
     this.els.svgPreview.replaceChildren();
     this.els.layerList.replaceChildren();

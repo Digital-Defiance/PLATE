@@ -19,6 +19,9 @@ const wavestead = process.env.WAVESTEAD_PNG;
 const variantDir = process.env.PLATE_REAL_VARIANT_DIR;
 const variants = variantDir ? JSON.parse(await fs.readFile(path.join(variantDir, "manifest.json"), "utf8")) : null;
 const selectedCases = process.env.PLATE_REAL_CASES?.split(",");
+const portableFamilies = process.env.PLATE_OPEN_FONTS_ONLY
+  ? new Set(JSON.parse(await fs.readFile(path.join(root, "web/fonts/google-catalog.json"), "utf8")).map(row => row.family))
+  : null;
 const reviewed = process.env.PLATE_COMMONS_REVIEWED
   ? JSON.parse(await fs.readFile(path.join(root, "docs/commons-lettering-reviewed-v1.json"), "utf8")).cases
   : [];
@@ -220,6 +223,8 @@ try {
             await page.waitForFunction(() => Boolean(window.__plateApp), null, { timeout });
             await page.locator("#file-input").setInputFiles(inputFile);
             await page.locator("#text-editor").waitFor({ timeout });
+            await page.locator("#text-editor > details > summary").click();
+            if (portableFamilies) await page.locator("[data-open-fonts-only]").check();
             break;
           } catch (error) {
             console.error("Image initialization failed:", String(error),
@@ -291,6 +296,9 @@ try {
         }
         row.corrected = await fields();
         row.correctedStatus = await status();
+        if (portableFamilies && !portableFamilies.has(row.corrected.family)) {
+          throw new Error(`Portable fitting selected a non-Google family: ${row.corrected.family}`);
+        }
         if (process.env.PLATE_REAL_SELECT_ALL && item.id.startsWith("commons-")) {
           // These reviewed inputs contain a wordmark alone. The UI still
           // requires an explicit selection before applying the replacement.

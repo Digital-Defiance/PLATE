@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { localFontFallbacks, withCurrentFace } from "../src/font-fallback.js";
+import { catalogFace, localFontFallbacks, withCurrentFace } from "../src/font-fallback.js";
+
+test("predicted Google styles resolve to downloadable catalog faces", () => {
+  assert.deepEqual(catalogFace(["400"], "500", "normal"), { weight: "400", style: "normal" });
+  assert.deepEqual(catalogFace(["400", "700", "700i"], "600", "italic"), { weight: "700", style: "italic" });
+  assert.deepEqual(catalogFace(["400", "700"], "650", "italic"), { weight: "700", style: "normal" });
+});
 
 test("weak fits try only available common fonts without duplicating choices", () => {
   const choices = [{ family: "Arial", weight: "400" }];

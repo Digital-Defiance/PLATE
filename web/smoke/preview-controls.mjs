@@ -119,8 +119,54 @@ try {
   await page.locator("#preview-zoom button[data-zoom='1']").click();
   assert.equal(await page.locator("#svg-preview").getAttribute("data-zoomed"), "false");
 
+  // 6. Plain-English Vector Summary (#vector-summary) & Outline View toggle (#outline-view-toggle)
+  const summaryText = (await page.locator("#vector-summary").textContent()) ?? "";
+  const summaryTitle = (await page.locator("#vector-summary").getAttribute("title")) ?? "";
+  assert.match(summaryText, /editable shape/, "vector summary should show plain-English editable shape count");
+  assert.match(summaryTitle, /curve points|vector shape/i, "vector summary hover tooltip should include technical breakdown");
+
+  const outlineBtn = page.locator("#outline-view-toggle");
+  assert.equal(await outlineBtn.getAttribute("aria-pressed"), "false");
+  await outlineBtn.click();
+  assert.equal(await outlineBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("#svg-preview").getAttribute("data-outline-view"), "true");
+  await outlineBtn.click();
+  assert.equal(await outlineBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(await page.locator("#svg-preview").getAttribute("data-outline-view"), "false");
+
+  // 7. Document Palette Bar (#palette-bar): Dark-mode variant + Reset colors
+  assert.equal(await page.locator("#palette-bar").isVisible(), true, "palette bar should be visible on multi-color SVG");
+  const darkBtn = page.locator("#palette-bar button", { hasText: "Dark-mode variant" });
+  await darkBtn.click();
+  const resetBtn = page.locator("#palette-bar button", { hasText: "Reset colors" });
+  assert.equal(await resetBtn.isVisible(), true, "Reset colors button should appear after palette edit");
+  await resetBtn.click();
+
+  // 8. Compact Web SVG export mode + 1-Click Favicon & App Icon Pack (.zip)
+  await page.locator("#svg-export-mode").selectOption("compact");
+  const [compactDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#download-button").click(),
+  ]);
+  const compactSvg = await readFile(await compactDownload.path(), "utf8");
+  assert.ok(!compactSvg.includes("xmlns:inkscape"), "compact web SVG must strip inkscape namespace");
+  assert.ok(!compactSvg.includes("i:layer"), "compact web SVG must strip Illustrator layer markers");
+  assert.ok(!compactSvg.includes("data-name="), "compact web SVG must strip data-name attributes");
+
+  const [zipDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#download-icon-pack").click(),
+  ]);
+  assert.equal(zipDownload.suggestedFilename(), "badge-icons.zip");
+  const zipBytes = await readFile(await zipDownload.path());
+  assert.equal(zipBytes.readUInt32LE(0), 0x04034b50, "icon pack download must start with PKZIP signature");
+  const zipAscii = zipBytes.toString("latin1");
+  for (const expectedName of ["favicon.svg", "favicon-32x32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "site.webmanifest", "head-tags.html"]) {
+    assert.ok(zipAscii.includes(expectedName), `icon pack zip missing ${expectedName}`);
+  }
+
   assert.deepEqual(errors, []);
-  console.log("PREVIEW CONTROLS PASS: canvas-click selection, hide/show, recolor, delete/restore, zoom, and SVG export persistence verified.");
+  console.log("PREVIEW CONTROLS PASS: canvas-click selection, hide/show, recolor, delete/restore, zoom, vector summary, outline view, palette bar, compact SVG, and icon pack .zip verified.");
 } finally {
   if (browser) await browser.close();
   await new Promise(resolve => server.close(resolve));
