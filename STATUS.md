@@ -1,5 +1,15 @@
 # STATUS (update this at the end of every work session)
 
+## Pushed `91d1e9f` + portable Google OFL toggle & `ORBIT` fragment inspection
+
+- **Committed & pushed `91d1e9f` (`84c97da..91d1e9f` on `origin/main`):**
+  - `sdist` `111 MB` → `149 KB`, FP16 FontID ONNX (`-43 MB`, `web/dist/` `141.82 MB`), tilted/arc `groupText`, `ruff` 0 errors, CI/deploy privacy parity, relative doc paths.
+- **Portable open fonts only toggle (`web/index.html`, `web/src/text-editor.ts`):**
+  - Added `[data-open-fonts-only]` checkbox persisted in `localStorage["plate-open-fonts-only"]`; filters local system fonts (`Helvetica Neue`, `Segoe UI`, `DejaVu Sans`, `Arial`) out of `fontFamiliesFor()`, `loadChoices()`, and fallback proposal lists so exported SVGs use only portable Google/OFL families.
+  - Verified: `tsc --noEmit` + `tsconfig.node.json` clean, **351/351** unit tests passed, `web/dist/` rebuilt (`main-4PC6ILIU.js`, `141.82 MB`), privacy audit **243/243** clean, Chromium toggle check **PASS**.
+- **`ORBIT` 4 extra fragments inspected (`logo_orbit_wordmark.png`):**
+  - `Pink_shape` (`#d0928d`, `shape[28]`, `489 px`), `Pink_shape_2` (`#c9858e`, `shape[25]`, `16 px`), `Tan_ellipse` (`#d79f8c`, `shape[26]`, `244 px`), and `Navy_shape_3` (`#182e4c` rim sliver) all sit around the radial-gradient planet ring rim (`shape[0]`, `31,996 px`). Ready for a targeted gradient-rim absorption pass next.
+
 ## Executed 4-move roadmap: `sdist` `111 MB → 149 KB`, FP16 FontID ONNX (`-43 MB`), tilted/arc `groupText`, `ruff` 0 errors
 
 - **Move 1 — Release & packaging hardening:**

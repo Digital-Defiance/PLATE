@@ -310,6 +310,22 @@ export class TextEditor {
       if (saved && isOcrLanguageChoice(saved)) language.value = saved;
     } catch { /* Storage can be disabled. */ }
     language.addEventListener("change", () => this.languageChanged(), options);
+    const openFontsToggle = this.shell.querySelector<HTMLInputElement>("[data-open-fonts-only]");
+    if (openFontsToggle) {
+      try {
+        if (doc.defaultView?.localStorage.getItem("plate-open-fonts-only") === "1") {
+          openFontsToggle.checked = true;
+        }
+      } catch { /* Storage can be disabled. */ }
+      openFontsToggle.addEventListener("change", () => {
+        try {
+          doc.defaultView?.localStorage.setItem("plate-open-fonts-only", openFontsToggle.checked ? "1" : "0");
+        } catch { /* Storage can be disabled. */ }
+        this.status(openFontsToggle.checked
+          ? "Using portable open fonts only (Google OFL)."
+          : "Including local system fonts alongside Google OFL.");
+      }, options);
+    }
     this.shell.querySelector("[data-ocr-language-suggestion]")!.addEventListener("click", () => {
       const suggested = suggestOcrLanguage(this.words, this.readingLanguage);
       if (suggested) { language.value = suggested; this.languageChanged(); }
@@ -680,8 +696,10 @@ export class TextEditor {
             presetByFamily = geo.presetByFamily;
           }
         }
-        const fallback = this.availableFonts().slice(0, 6).flatMap(family =>
-          ["400", "700"].map(weight => ({ family, weight })));
+        const fallback = this.openFontsOnly
+          ? []
+          : this.availableFonts().slice(0, 6).flatMap(family =>
+            ["400", "700"].map(weight => ({ family, weight })));
         this.fitProposal(img, line, faces.length ? faces : fallback, presetByFamily);
         if (line.proposal) line.suggestion = line.proposal.fields.family;
         this.showProposals();
@@ -711,15 +729,21 @@ export class TextEditor {
     return words ? await this.coverageIndex : null;
   }
 
+  private get openFontsOnly(): boolean {
+    return Boolean(this.shell.querySelector<HTMLInputElement>("[data-open-fonts-only]")?.checked);
+  }
+
   private async fontFamiliesFor(words: string): Promise<Set<string>> {
     const coverage = await this.loadCoverage(words);
-    const installed = this.availableFonts();
+    const installed = this.openFontsOnly ? [] : this.availableFonts();
     return new Set([...installed, ...Array.from(this.googleFamilies).filter(family =>
       coverageForText(coverage?.families[family], words, coverage?.unicode_families?.[family]) !== "missing")]);
   }
 
   private async loadChoices(candidates: FontHit[], limit = 4, words = ""): Promise<FontChoice[]> {
-    const installed = new Set(candidates.map(hit => hit.family_name).filter(family => this.installed(family)));
+    const installed = this.openFontsOnly
+      ? new Set<string>()
+      : new Set(candidates.map(hit => hit.family_name).filter(family => this.installed(family)));
     const coverage = await this.loadCoverage(words);
     const usable = (hit: FontHit) => installed.has(hit.family_name) ||
       (this.googleFamilies.has(hit.family_name) &&
@@ -915,7 +939,9 @@ export class TextEditor {
       fits = result.fits;
       colour = straight?.colour ?? result.colour;
       if ((fits[0]?.score ?? 0) < .8) {
-        const fallback = localFontFallbacks(choices, this.availableFonts(), fits[0]?.score ?? 0);
+        const fallback = this.openFontsOnly
+          ? []
+          : localFontFallbacks(choices, this.availableFonts(), fits[0]?.score ?? 0);
         if (fallback.length) {
           const extra = fitFonts(image, line.region, line.words, fallback, straight?.target, straight?.colour);
           fits = [...fits, ...extra.fits].sort((a, b) => b.score - a.score);
